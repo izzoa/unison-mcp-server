@@ -10,10 +10,10 @@ from urllib.parse import urlparse
 from openai import OpenAI
 
 from utils.env import get_env, suppress_env_vars
-from utils.image_utils import validate_image
 
 from .base import ModelProvider, StreamChunk
 from .shared import ModelCapabilities, ModelResponse, ProviderType
+from .shared.responses_format import extract_usage, image_part, to_responses_content
 
 try:
     from openai import APIConnectionError as _OpenAIConnectionError
@@ -430,38 +430,9 @@ class OpenAICompatibleProvider(ModelProvider):
 
     @staticmethod
     def _to_responses_content(content, role: str) -> list:
-        """Convert a chat-format message ``content`` into Responses API content.
+        """Convert a chat-format message ``content`` into Responses API content."""
 
-        Chat-completions content is either a plain string or a list of parts
-        (``{"type": "text", ...}`` / ``{"type": "image_url", ...}``). The Responses
-        API uses ``input_text`` / ``output_text`` and ``input_image`` instead.
-        Previously a list was assigned verbatim to an ``input_text`` ``text``
-        field, producing a malformed payload (400) and never mapping images, so
-        vision was unusable on every responses-API model.
-        """
-        text_type = "output_text" if role == "assistant" else "input_text"
-        if isinstance(content, str):
-            return [{"type": text_type, "text": content}]
-
-        parts: list = []
-        if isinstance(content, list):
-            for part in content:
-                if not isinstance(part, dict):
-                    continue
-                ptype = part.get("type")
-                if ptype == "text":
-                    parts.append({"type": text_type, "text": part.get("text", "")})
-                elif ptype == "image_url":
-                    image_url = part.get("image_url")
-                    url = image_url.get("url") if isinstance(image_url, dict) else image_url
-                    if url:
-                        parts.append({"type": "input_image", "image_url": url})
-                elif ptype in ("input_text", "output_text", "input_image"):
-                    parts.append(part)  # already in Responses format
-
-        if not parts:
-            parts.append({"type": text_type, "text": content if isinstance(content, str) else ""})
-        return parts
+        return to_responses_content(content, role)
 
     def _generate_with_responses_endpoint(
         self,
@@ -918,6 +889,8 @@ class OpenAICompatibleProvider(ModelProvider):
         except Exception as exc:
             if self._is_provider_unhealthy_error(exc):
                 self._circuit_breaker.record_failure()
+            else:
+                self._circuit_breaker.record_neutral()
             error_msg = f"{self.FRIENDLY_NAME} streaming error for model {resolved_model}: {exc}"
             raise RuntimeError(error_msg) from exc
 
@@ -957,28 +930,7 @@ class OpenAICompatibleProvider(ModelProvider):
         Returns:
             Dictionary with usage statistics
         """
-        usage = {}
-
-        if hasattr(response, "usage") and response.usage:
-            u = response.usage
-            # Distinguish shapes by which field EXISTS: chat-completions has
-            # prompt_tokens/completion_tokens; the Responses API has
-            # input_tokens/output_tokens. Checking existence (not value) keeps the
-            # chat-completions None->0 semantics while still reading usage for
-            # responses-API models (previously always zero for them).
-            if hasattr(u, "prompt_tokens"):
-                usage["input_tokens"] = getattr(u, "prompt_tokens", 0) or 0
-                usage["output_tokens"] = getattr(u, "completion_tokens", 0) or 0
-                usage["total_tokens"] = getattr(u, "total_tokens", 0) or 0
-            else:
-                input_tokens = getattr(u, "input_tokens", 0) or 0
-                output_tokens = getattr(u, "output_tokens", 0) or 0
-                total_tokens = getattr(u, "total_tokens", 0) or 0
-                usage["input_tokens"] = input_tokens
-                usage["output_tokens"] = output_tokens
-                usage["total_tokens"] = total_tokens or (input_tokens + output_tokens)
-
-        return usage
+        return extract_usage(getattr(response, "usage", None))
 
     # Class-level cache for tiktoken encoding objects
     _encoding_cache: dict = {}
@@ -1123,26 +1075,7 @@ class OpenAICompatibleProvider(ModelProvider):
     def _process_image(self, image_path: str) -> dict | None:
         """Process an image for OpenAI-compatible API."""
         try:
-            if image_path.startswith("data:"):
-                # Validate the data URL
-                validate_image(image_path)
-                # Handle data URL: data:image/png;base64,iVBORw0...
-                return {"type": "image_url", "image_url": {"url": image_path}}
-            else:
-                # Use base class validation
-                image_bytes, mime_type = validate_image(image_path)
-
-                # Read and encode the image
-                import base64
-
-                image_data = base64.b64encode(image_bytes).decode()
-                logging.debug(f"Processing image '{image_path}' as MIME type '{mime_type}'")
-
-                # Create data URL for OpenAI API
-                data_url = f"data:{mime_type};base64,{image_data}"
-
-                return {"type": "image_url", "image_url": {"url": data_url}}
-
+            return image_part(image_path)
         except ValueError as e:
             logging.warning(str(e))
             return None

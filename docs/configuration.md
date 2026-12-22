@@ -54,6 +54,40 @@ CUSTOM_API_KEY=                                      # Empty for Ollama
 CUSTOM_MODEL_NAME=llama3.2                          # Default model
 ```
 
+**Option 4: Your own ChatGPT plan (experimental)**
+
+No key goes in `.env`. Sign in once, and the models named `chatgpt/<model>` use your ChatGPT account:
+
+```bash
+unison-mcp-server auth login chatgpt
+```
+
+```env
+# true: ordinary names and auto mode use your plans before any API key. Default: false
+# This covers names such as gpt-6-luna, and also opus, sonnet, claude and haiku if you turned on the Claude plan.
+UNISON_PREFER_SUBSCRIPTIONS=false
+
+# Where sign-ins are stored (full path). Default: ~/.unison/auth
+UNISON_AUTH_DIR=/absolute/path
+```
+
+This does not work in Docker. See [Use your own ChatGPT or Claude plan](subscriptions.md) for other setups, who pays, privacy
+and what the preference changes.
+
+**Option 5: Your own Claude plan (at your own risk)**
+
+This is not an Anthropic-approved integration and can put your Claude account at risk. Read the
+[full warning](subscriptions.md#read-this-before-you-turn-it-on) first. It runs through your own Claude Code program, and
+its models are named `claude-cli/<model>`. These settings are optional:
+
+```env
+# Claude Code programs that may run at the same time. Default: 2
+CLAUDE_CLI_MAX_PROCESSES=2
+
+# Seconds before a request is stopped. Default: 600
+CLAUDE_CLI_TIMEOUT_SECONDS=600
+```
+
 **Local Model Connection:**
 - Use standard localhost URLs since the server runs natively
 - Example: `http://localhost:11434/v1` for Ollama
@@ -68,6 +102,8 @@ DEFAULT_MODEL=auto  # Claude picks best model for each task (recommended)
 
 - **Available Models:** The canonical capability data for native providers lives in JSON manifests under `conf/`:
   - `conf/openai_models.json` – OpenAI catalogue (can be overridden with `OPENAI_MODELS_CONFIG_PATH`)
+  - `conf/chatgpt_models.json` – ChatGPT plan catalogue (`CHATGPT_MODELS_CONFIG_PATH`); a model is offered only while your account lists it
+  - `conf/claude_cli_models.json` – Claude plan catalogue (`CLAUDE_CLI_MODELS_CONFIG_PATH`); offered only after you accept the warning
   - `conf/gemini_models.json` – Gemini catalogue (`GEMINI_MODELS_CONFIG_PATH`)
   - `conf/anthropic_models.json` – native Anthropic (Claude) catalogue (`ANTHROPIC_MODELS_CONFIG_PATH`)
   - `conf/xai_models.json` – X.AI / GROK catalogue (`XAI_MODELS_CONFIG_PATH`)
@@ -152,7 +188,8 @@ The `allow_code_generation` capability enables models to generate complete, prod
 
 **Default Thinking Mode for ThinkDeep:**
 ```env
-# Only applies to Gemini and native Anthropic models that support extended thinking;
+# Only applies to Gemini and native Anthropic models that support extended thinking, and to plan models
+# (chatgpt/... and claude-cli/...), which get the closest reasoning level they accept;
 # other providers (OpenAI/GPT-5, X.AI, OpenRouter, custom) ignore thinking_mode.
 # gemini-3-pro-preview upgrades `medium` to `high` automatically.
 
@@ -190,6 +227,12 @@ XAI_ALLOWED_MODELS=grok-4,grok-4.1-fast-reasoning
 
 # OpenRouter model restrictions (affects models via custom provider)
 OPENROUTER_ALLOWED_MODELS=opus,sonnet,mistral
+
+# ChatGPT plan model restrictions, with or without chatgpt/ (OPENAI_ALLOWED_MODELS does not cover these models)
+CHATGPT_ALLOWED_MODELS=gpt-6-luna,gpt-6-sol
+
+# Claude plan model restrictions, with or without claude-cli/ (ANTHROPIC_ALLOWED_MODELS does not cover these models)
+CLAUDE_CLI_ALLOWED_MODELS=haiku,sonnet
 ```
 
 **Supported Model Names:** The names/aliases listed in the JSON manifests above are the authoritative source. Keep in mind:
@@ -224,6 +267,8 @@ XAI_ALLOWED_MODELS=grok,grok-4.1-fast-reasoning
 ```env
 # Override default location of built-in catalogues
 OPENAI_MODELS_CONFIG_PATH=/path/to/openai_models.json
+CHATGPT_MODELS_CONFIG_PATH=/path/to/chatgpt_models.json
+CLAUDE_CLI_MODELS_CONFIG_PATH=/path/to/claude_cli_models.json
 GEMINI_MODELS_CONFIG_PATH=/path/to/gemini_models.json
 ANTHROPIC_MODELS_CONFIG_PATH=/path/to/anthropic_models.json
 XAI_MODELS_CONFIG_PATH=/path/to/xai_models.json

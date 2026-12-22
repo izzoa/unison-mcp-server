@@ -25,6 +25,7 @@ from mcp.types import TextContent
 
 from config import __author__, __updated__, __version__
 from providers.shared import ProviderType
+from providers.shared.plan_names import PLAN_PREFIXES
 from tools.models import ToolModelCategory, ToolOutput
 from tools.shared.base_models import ToolRequest
 from tools.shared.base_tool import BaseTool
@@ -43,6 +44,8 @@ PROVIDER_DISPLAY_NAMES: dict[ProviderType, str] = {
     ProviderType.DIAL: "DIAL",
     ProviderType.OPENROUTER: "OpenRouter",
     ProviderType.CUSTOM: "Custom/Local",
+    ProviderType.CHATGPT: "ChatGPT plan",
+    ProviderType.CLAUDE_CLI: "Claude plan (Claude Code)",
 }
 
 
@@ -335,6 +338,9 @@ class VersionTool(BaseTool):
                 provider_name = PROVIDER_DISPLAY_NAMES.get(provider_type, provider_type.value)
                 provider = get_default_registry().get_provider(provider_type)
                 status = "✅ Configured" if provider is not None else "❌ Not configured"
+                if provider is not None and provider_type in PLAN_PREFIXES:
+                    problem = provider.availability_problem()
+                    status = f"❌ {problem}" if problem else f"✅ {provider.PLAN_SUMMARY}"
                 provider_status.append(f"- **{provider_name}**: {status}")
 
             output_lines.append("**Providers**:")

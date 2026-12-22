@@ -47,14 +47,18 @@ def configure_providers(registry=None):
         registry = get_default_registry()
     from providers.anthropic import AnthropicModelProvider
     from providers.azure_openai import AzureOpenAIProvider
+    from providers.chatgpt import ChatGPTModelProvider
+    from providers.claude_cli import ClaudeCLIModelProvider
     from providers.custom import CustomProvider
     from providers.dial import DIALModelProvider
     from providers.gemini import GeminiModelProvider
     from providers.openai import OpenAIModelProvider
     from providers.openrouter import OpenRouterProvider
     from providers.shared import ProviderType
+    from providers.shared.plan_names import prefer_subscriptions
     from providers.xai import XAIModelProvider
     from utils.model_restrictions import get_restriction_service
+    from utils.subscription_auth import claude, session
 
     # Log environment variable status for debugging
     logger.debug("Checking environment variables for API keys...")
@@ -172,6 +176,48 @@ def configure_providers(registry=None):
         else:
             logger.debug("OpenRouter API key is placeholder value")
 
+    # Special case: ChatGPT plan. Always registered, because the user can sign in or out while the server runs.
+    # It counts as configured only when the saved sign-in is usable. Local files only, no network.
+    registry.register_provider(ProviderType.CHATGPT, ChatGPTModelProvider)
+    chatgpt_problem = session.plan_problem()
+    if chatgpt_problem is None:
+        valid_providers.append("ChatGPT plan")
+        registered_providers.append(ProviderType.CHATGPT.value)
+        logger.info("ChatGPT sign-in found - chatgpt/ models use your ChatGPT account")
+        if get_env("OPENAI_ALLOWED_MODELS") and not get_env("CHATGPT_ALLOWED_MODELS"):
+            logger.warning(
+                "OPENAI_ALLOWED_MODELS does not cover ChatGPT plan models, so all of them are allowed. "
+                "Set CHATGPT_ALLOWED_MODELS to restrict them."
+            )
+    elif session.is_connected():
+        logger.warning(f"ChatGPT plan models cannot be used. {chatgpt_problem}")
+        if prefer_subscriptions():
+            if registry.get_provider(ProviderType.CHATGPT).list_models(respect_restrictions=False):
+                logger.warning("UNISON_PREFER_SUBSCRIPTIONS is on, so ordinary names of these models fail until then.")
+            else:
+                logger.warning("UNISON_PREFER_SUBSCRIPTIONS is on, but ordinary model names now use other providers.")
+
+    # Special case: Claude plan, through the user's own Claude Code. Off until the user accepts the warning about it.
+    registry.register_provider(ProviderType.CLAUDE_CLI, ClaudeCLIModelProvider)
+    claude_problem = claude.plan_problem()
+    if claude_problem is None:
+        valid_providers.append("Claude plan")
+        registered_providers.append(ProviderType.CLAUDE_CLI.value)
+        logger.warning(claude.short_warning())
+        registry.get_provider(ProviderType.CLAUDE_CLI).list_models()  # notes that the program was there at the start
+        if get_env("ANTHROPIC_ALLOWED_MODELS") and not get_env("CLAUDE_CLI_ALLOWED_MODELS"):
+            logger.warning(
+                "ANTHROPIC_ALLOWED_MODELS does not cover Claude plan models, so all of them are allowed. "
+                "Set CLAUDE_CLI_ALLOWED_MODELS to restrict them."
+            )
+    elif claude.was_enabled():
+        logger.warning(f"Claude plan models cannot be used. {claude_problem}")
+        if prefer_subscriptions():
+            if registry.get_provider(ProviderType.CLAUDE_CLI).list_models(respect_restrictions=False):
+                logger.warning("UNISON_PREFER_SUBSCRIPTIONS is on, so ordinary names of these models fail until then.")
+            else:
+                logger.warning("UNISON_PREFER_SUBSCRIPTIONS is on, but ordinary Claude names now use other providers.")
+
     # Log all registered providers
     if registered_providers:
         logger.info(f"Registered providers: {', '.join(registered_providers)}")
@@ -186,7 +232,9 @@ def configure_providers(registry=None):
             "- XAI_API_KEY for X.AI GROK models\n"
             "- DIAL_API_KEY for DIAL models\n"
             "- OPENROUTER_API_KEY for OpenRouter (multiple models)\n"
-            "- CUSTOM_API_URL for local models (Ollama, vLLM, etc.)"
+            "- CUSTOM_API_URL for local models (Ollama, vLLM, etc.)\n"
+            f"Or use your ChatGPT plan (not in Docker). {chatgpt_problem}\n"
+            f"Or use your Claude plan (not in Docker). {claude_problem}"
         )
 
     logger.info(f"Available providers: {', '.join(valid_providers)}")
@@ -199,6 +247,8 @@ def configure_providers(registry=None):
         priority_info.append("Custom endpoints")
     if has_openrouter:
         priority_info.append("OpenRouter (catch-all)")
+    plans = [name for name in ("ChatGPT plan", "Claude plan") if name in valid_providers]
+    priority_info = plans + priority_info if prefer_subscriptions() else priority_info + plans
 
     if len(priority_info) > 1:
         logger.info(f"Provider priority: {' → '.join(priority_info)}")
@@ -242,6 +292,10 @@ def configure_providers(registry=None):
             ProviderType.XAI,
             ProviderType.DIAL,
         ]
+        if chatgpt_problem is None:
+            provider_types_to_validate.append(ProviderType.CHATGPT)
+        if claude_problem is None:
+            provider_types_to_validate.append(ProviderType.CLAUDE_CLI)
         for provider_type in provider_types_to_validate:
             provider = registry.get_provider(provider_type)
             if provider:

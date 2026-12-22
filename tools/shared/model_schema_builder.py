@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any, Optional
 if TYPE_CHECKING:
     from tools.shared.base_tool import BaseTool
 
+from providers.shared.plan_names import PLAN_PREFIXES, only_by_name, prefer_subscriptions, reserved_provider
+
 logger = logging.getLogger(__name__)
 
 
@@ -111,7 +113,7 @@ class ModelSchemaBuilder:
                 registry = self.tool._get_openrouter_registry()
                 # Add all aliases from the registry (includes OpenRouter cloud models)
                 for alias in registry.list_aliases():
-                    if alias not in all_models:
+                    if alias not in all_models and reserved_provider(alias) is None:
                         all_models.append(alias)
             except Exception as e:
                 import logging
@@ -124,7 +126,7 @@ class ModelSchemaBuilder:
             try:
                 registry = self.tool._get_custom_registry()
                 for alias in registry.list_aliases():
-                    if alias not in all_models:
+                    if alias not in all_models and reserved_provider(alias) is None:
                         all_models.append(alias)
             except Exception as e:
                 import logging
@@ -145,8 +147,9 @@ class ModelSchemaBuilder:
         """Return a human-friendly list of available models or guidance when none found."""
 
         summaries, total, has_restrictions = self._get_ranked_model_summaries()
+        plan_note = self._plan_models_note(summaries).removesuffix(".")
         if not summaries:
-            return (
+            return plan_note or (
                 "No models detected. Configure provider credentials or set DEFAULT_MODEL to a valid option. "
                 "If the user requested a specific model, respond with this notice instead of substituting another model."
             )
@@ -154,7 +157,7 @@ class ModelSchemaBuilder:
         remainder = total - len(summaries)
         if remainder > 0:
             display = f"{display}; +{remainder} more (use the `listmodels` tool for the full roster)"
-        return display
+        return f"{display}. {plan_note}" if plan_note else display
 
     @staticmethod
     def _format_context_window(tokens: int) -> str | None:
@@ -192,6 +195,8 @@ class ModelSchemaBuilder:
                 capabilities = provider.get_capabilities(model_name)
             except ValueError:
                 continue
+            if only_by_name(capabilities.model_name):
+                continue  # this list guides a choice nobody made by name
 
             rank = capabilities.get_effective_capability_rank()
             ranked.append((rank, model_name, capabilities))
@@ -204,6 +209,8 @@ class ModelSchemaBuilder:
         """Normalize model names for deduplication across providers."""
 
         normalized = name.lower()
+        if reserved_provider(normalized):
+            return normalized  # the same model paid by a plan is a separate choice
         if ":" in normalized:
             normalized = normalized.split(":", 1)[0]
         if "/" in normalized:
@@ -214,6 +221,14 @@ class ModelSchemaBuilder:
         """Return formatted, ranked model summaries and restriction status."""
 
         ranked = self._collect_ranked_capabilities()
+        if not prefer_subscriptions():
+            # A sign-in changes nothing said about other models: _plan_models_note names the plan models instead.
+            ranked = [item for item in ranked if getattr(item[2], "provider", None) not in PLAN_PREFIXES] or ranked
+        else:
+            # Another provider's limits do not apply to a name that a preferred plan serves.
+            plans = [item[2] for item in ranked if getattr(item[2], "provider", None) in PLAN_PREFIXES]
+            taken = {alias.lower() for capabilities in plans for alias in capabilities.aliases}
+            ranked = [item for item in ranked if getattr(item[2], "model_name", item[1]).lower() not in taken]
 
         # Build allowlist map (provider -> lowercase names) when restrictions are active
         allowed_map: dict[Any, set[str]] = {}
@@ -226,7 +241,7 @@ class ModelSchemaBuilder:
 
                 for provider_type in ProviderType:
                     allowed = restriction_service.get_allowed_models(provider_type)
-                    if allowed:
+                    if allowed and provider_type not in PLAN_PREFIXES:  # a plan's own list is already filtered
                         allowed_map[provider_type] = {name.lower() for name in allowed if name}
         except Exception:
             allowed_map = {}
@@ -240,7 +255,7 @@ class ModelSchemaBuilder:
             alias_lower = model_name.lower()
             provider_type = getattr(capabilities, "provider", None)
 
-            if allowed_map:
+            if allowed_map and provider_type not in PLAN_PREFIXES:
                 if provider_type not in allowed_map:
                     continue
                 allowed_set = allowed_map[provider_type]
@@ -275,6 +290,30 @@ class ModelSchemaBuilder:
 
         return summaries, len(filtered), bool(allowed_map)
 
+    @staticmethod
+    def _plan_models_note(summaries: list[str], limit: int = 5) -> str:
+        """Name the plan models when ``summaries`` does not already include them."""
+
+        from providers.registry import get_default_registry
+
+        named = {reserved_provider(summary.strip("`")) for summary in summaries}
+        preferred = prefer_subscriptions()
+        when = "which the user prefers" if preferred else "only when the user asks for it"
+        notes: list[str] = []
+        for provider_type in PLAN_PREFIXES:
+            if provider_type in named:
+                continue
+            provider = get_default_registry().get_provider(provider_type)
+            allowed = provider.list_models(include_aliases=False) if provider else []
+            names = [name for name, _ in provider.get_capabilities_by_rank() if name in allowed] if allowed else []
+            names = [name for name in names if not (preferred and only_by_name(name))]
+            if names:
+                more = f"; +{len(names) - limit} more via `listmodels`" if len(names) > limit else ""
+                notes.append(
+                    f"Models on the user's {provider.FRIENDLY_NAME}, {when}: " f"{'; '.join(names[:limit])}{more}."
+                )
+        return " ".join(notes)
+
     def _get_restriction_note(self) -> str | None:
         """Return a string describing active per-provider allowlists, if any.
 
@@ -300,7 +339,7 @@ class ModelSchemaBuilder:
         notes: list[str] = []
         for provider_type, env_var in ModelRestrictionService.ENV_VARS.items():
             raw = get_env(env_var)
-            if not raw:
+            if not raw or provider_type in PLAN_PREFIXES:  # _plan_models_note names only allowed plan models
                 continue
 
             models = sorted({token.strip() for token in raw.split(",") if token.strip()})
@@ -319,6 +358,9 @@ class ModelSchemaBuilder:
         """Compose a consistent error message for unavailable model scenarios."""
         from providers.registry import get_default_registry as _get_registry
 
+        explanation = _get_registry().explain_unavailable(model_name)
+        if explanation:
+            return explanation
         tool_category = self.tool.get_model_category()
         suggested_model = _get_registry().get_preferred_fallback_model(tool_category)
         available_models_text = self._format_available_models_list()
@@ -379,6 +421,9 @@ class ModelSchemaBuilder:
             restriction_note = self._get_restriction_note()
             if restriction_note and (remainder > 0 or not summaries):
                 description = f"{description} {restriction_note}."
+            plan_note = self._plan_models_note(summaries)
+            if plan_note:
+                description = f"{description} {plan_note}"
             return {
                 "type": "string",
                 "description": description,
@@ -403,6 +448,9 @@ class ModelSchemaBuilder:
         restriction_note = self._get_restriction_note()
         if restriction_note and (remainder > 0 or not summaries):
             description = f"{description} {restriction_note}."
+        plan_note = self._plan_models_note(summaries)
+        if plan_note:
+            description = f"{description} {plan_note}"
 
         return {
             "type": "string",

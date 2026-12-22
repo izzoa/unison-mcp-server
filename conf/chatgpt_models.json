@@ -1,0 +1,223 @@
+{
+  "_README": {
+    "description": "Models a signed-in ChatGPT plan can offer, sent straight to OpenAI (providers/chatgpt.py).",
+    "documentation": "https://github.com/izzoa/unison-mcp-server/blob/main/docs/subscriptions.md",
+    "usage": "A model is offered only while the signed-in account lists it. The account's own context size, image support and reasoning levels replace the ones here. Account models missing from this file are offered with conservative limits.",
+    "field_descriptions": {
+      "model_name": "Always 'chatgpt/' followed by upstream_model. It has no aliases, so it never replaces an API-key model.",
+      "upstream_model": "Name sent to OpenAI, as listed for the account",
+      "preferred_aliases": "Ordinary names this model also answers to when UNISON_PREFER_SUBSCRIPTIONS is on",
+      "intelligence_score": "1-20 human rating used as the primary signal for auto-mode model ordering",
+      "max_output_tokens": "Used for planning only. The plan route rejects an output limit, so it is never sent"
+    }
+  },
+  "models": [
+    {
+      "model_name": "chatgpt/gpt-6.3-astra",
+      "upstream_model": "gpt-6.3-astra",
+      "preferred_aliases": [
+        "gpt-6.3-astra"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6.3 Astra)",
+      "aliases": [],
+      "intelligence_score": 20,
+      "description": "GPT-6.3 Astra on your ChatGPT plan - most capable, for the hardest problems.",
+      "context_window": 272000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-6.2-astra",
+      "upstream_model": "gpt-6.2-astra",
+      "preferred_aliases": [
+        "gpt-6.2-astra"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6.2 Astra)",
+      "aliases": [],
+      "intelligence_score": 19,
+      "description": "GPT-6.2 Astra on your ChatGPT plan - earlier Astra model for hard problems.",
+      "context_window": 272000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-6.2-sol",
+      "upstream_model": "gpt-6.2-sol",
+      "preferred_aliases": [
+        "gpt-6.2-sol"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6.2 Sol)",
+      "aliases": [],
+      "intelligence_score": 19,
+      "description": "GPT-6.2 Sol on your ChatGPT plan - fast all-round model.",
+      "context_window": 500000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-6.1-sol",
+      "upstream_model": "gpt-6.1-sol",
+      "preferred_aliases": [
+        "gpt-6.1-sol"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6.1 Sol)",
+      "aliases": [],
+      "intelligence_score": 18,
+      "description": "GPT-6.1 Sol on your ChatGPT plan - earlier Sol all-round model.",
+      "context_window": 500000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-6.1-terra",
+      "upstream_model": "gpt-6.1-terra",
+      "preferred_aliases": [
+        "gpt-6.1-terra"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6.1 Terra)",
+      "aliases": [],
+      "intelligence_score": 17,
+      "description": "GPT-6.1 Terra on your ChatGPT plan - efficient, strong on visual input.",
+      "context_window": 500000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-6-astra",
+      "upstream_model": "gpt-6-astra",
+      "preferred_aliases": [
+        "gpt-6-astra"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6 Astra)",
+      "aliases": [],
+      "intelligence_score": 18,
+      "description": "GPT-6 Astra on your ChatGPT plan - earlier Astra model.",
+      "context_window": 272000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-6-sol",
+      "upstream_model": "gpt-6-sol",
+      "preferred_aliases": [
+        "gpt-6-sol"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6 Sol)",
+      "aliases": [],
+      "intelligence_score": 17,
+      "description": "GPT-6 Sol on your ChatGPT plan - earlier Sol model.",
+      "context_window": 272000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-6-luna",
+      "upstream_model": "gpt-6-luna",
+      "preferred_aliases": [
+        "gpt-6-luna"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-6 Luna)",
+      "aliases": [],
+      "intelligence_score": 15,
+      "description": "GPT-6 Luna on your ChatGPT plan - fast and light on usage limits.",
+      "context_window": 272000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "chatgpt/gpt-5.6-luna",
+      "upstream_model": "gpt-5.6-luna",
+      "preferred_aliases": [
+        "gpt-5.6-luna"
+      ],
+      "friendly_name": "ChatGPT plan (GPT-5.6 Luna)",
+      "aliases": [],
+      "intelligence_score": 14,
+      "description": "GPT-5.6 Luna on your ChatGPT plan - older fast model.",
+      "context_window": 272000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    }
+  ]
+}

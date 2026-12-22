@@ -539,8 +539,10 @@ function Test-ApiKeyValueConfigured {
     return $true
 }
 
-# Validate API keys
+# Validate API keys. With -PythonPath (dependencies installed), a plan that can be used replaces a missing key.
 function Test-ApiKeys {
+    param([string]$PythonPath = "")
+
     Write-Step "Validating API Keys"
     
     if (!(Test-Path ".env")) {
@@ -592,9 +594,26 @@ function Test-ApiKeys {
         $hasValidKey = $true
     }
     
+    if (!$hasValidKey -and $PythonPath) {
+        try {
+            & $PythonPath (Get-AbsolutePath "server.py") auth status --quiet *> $null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Success "Your ChatGPT or Claude plan is connected, so no API key is needed"
+                $hasValidKey = $true
+            }
+        }
+        catch {
+            Write-Info "Could not check for a connected plan: $_"
+        }
+    }
+
     if (!$hasValidKey) {
         Write-Warning "No valid API keys found in .env file"
         Write-Info "Please edit .env file with your actual API keys"
+        if ($PythonPath) {
+            Write-Info "Or use your ChatGPT plan: & `"$PythonPath`" server.py auth login chatgpt"
+            Write-Info "For a Claude plan, first read the warning in docs/subscriptions.md"
+        }
         return $false
     }
     
@@ -2165,7 +2184,9 @@ function Test-QwenCliIntegration {
         "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_VERSION", "AZURE_OPENAI_ALLOWED_MODELS", "AZURE_MODELS_CONFIG_PATH",
         "CUSTOM_API_URL", "CUSTOM_API_KEY", "CUSTOM_MODEL_NAME", "DEFAULT_MODEL", "GOOGLE_ALLOWED_MODELS",
         "OPENAI_ALLOWED_MODELS", "OPENROUTER_ALLOWED_MODELS", "XAI_ALLOWED_MODELS", "DEFAULT_THINKING_MODE_THINKDEEP",
-        "DISABLED_TOOLS", "CONVERSATION_TIMEOUT_HOURS", "MAX_CONVERSATION_TURNS", "LOG_LEVEL", "UNISON_MCP_FORCE_ENV_OVERRIDE"
+        "DISABLED_TOOLS", "CONVERSATION_TIMEOUT_HOURS", "MAX_CONVERSATION_TURNS", "LOG_LEVEL", "UNISON_MCP_FORCE_ENV_OVERRIDE",
+        "UNISON_PREFER_SUBSCRIPTIONS", "CHATGPT_ALLOWED_MODELS", "UNISON_AUTH_DIR",
+        "CLAUDE_CLI_ALLOWED_MODELS", "CLAUDE_CLI_MAX_PROCESSES", "CLAUDE_CLI_TIMEOUT_SECONDS"
     )
 
     foreach ($key in $extraKeys) {
@@ -2348,7 +2369,7 @@ function Test-CodexCliIntegration {
             if ([string]::IsNullOrWhiteSpace($trimmed) -or $trimmed.StartsWith('#')) { continue }
             if ($trimmed -match '^([^=]+)=(.*)$') {
                 $key = $matches[1].Trim()
-                $value = $matches[2].Trim() -replace '^["'']|["'']$', ''
+                $value = ConvertFrom-EnvValue $matches[2]
                 if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^your_.*_here$') { continue }
                 $escapedValue = $value -replace '\\', '\\' -replace '"', '\"'
                 $envLines += "$key = `"$escapedValue`""
@@ -2574,6 +2595,12 @@ DEFAULT_THINKING_MODE_THINKDEEP=high
     }
 }
 
+# The value of a .env line without its quotes and without a comment after it
+function ConvertFrom-EnvValue([string]$Raw) {
+    if ($Raw -match '^\s*"([^"]*)"' -or $Raw -match "^\s*'([^']*)'") { return $matches[1] }
+    return ($Raw -replace '\s+#.*$', '').Trim() -replace '^["'']|["'']$', ''
+}
+
 # Import environment variables from .env file
 function Import-EnvFile {
     if (!(Test-Path ".env")) {
@@ -2586,7 +2613,7 @@ function Import-EnvFile {
         foreach ($line in $envContent) {
             if ($line -match '^([^#][^=]*?)=(.*)$') {
                 $key = $matches[1].Trim()
-                $value = $matches[2].Trim() -replace '^["'']|["'']$', ''
+                $value = ConvertFrom-EnvValue $matches[2]
                 
                 # Set environment variable for the current session
                 [Environment]::SetEnvironmentVariable($key, $value, "Process")
@@ -2695,7 +2722,6 @@ function Invoke-PythonWorkflow {
     Clear-PythonCache
     Initialize-EnvFile
     Import-EnvFile
-    $null = Test-ApiKeys
     
     try {
         $pythonPath = Initialize-Environment
@@ -2712,6 +2738,8 @@ function Invoke-PythonWorkflow {
         Write-Error "Failed to install dependencies: $_"
         exit 1
     }
+
+    $null = Test-ApiKeys -PythonPath $pythonPath
 
     if (!(Test-ServerImport -PythonPath $pythonPath)) {
         exit 1

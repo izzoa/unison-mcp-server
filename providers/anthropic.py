@@ -289,6 +289,8 @@ class AnthropicModelProvider(RegistryBackedProviderMixin, ModelProvider):
         except Exception as exc:
             if self._is_provider_unhealthy_error(exc):
                 self._circuit_breaker.record_failure()
+            else:
+                self._circuit_breaker.record_neutral()
             error_msg = f"Anthropic streaming error for model {resolved_model_name}: {exc}"
             raise RuntimeError(error_msg) from exc
 

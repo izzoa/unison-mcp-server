@@ -28,12 +28,14 @@ Gemini · OpenAI · Anthropic · Grok · Azure · Ollama · OpenRouter · DIAL �
 
 ## What this fork adds over PAL
 
-Unison forks [BeehiveInnovations/pal-mcp-server](https://github.com/BeehiveInnovations/pal-mcp-server) and preserves every PAL tool, provider, and workflow. On top of that, it changes what's possible in seven ways:
+Unison forks [BeehiveInnovations/pal-mcp-server](https://github.com/BeehiveInnovations/pal-mcp-server) and preserves every PAL tool, provider, and workflow. On top of that, it changes what's possible:
 
 - 🔗 **CLI-to-CLI orchestration.** The new [`clink`](docs/tools/clink.md) tool spawns **eight** subagents — Claude Code, Codex, Gemini CLI, opencode, Aider, Crush, Amp, and GitHub Copilot CLI — in isolated contexts with role presets, read-only enforcement (native CLI flags + post-call filesystem-snapshot diff), and a cross-cutting recursion guard for MCP-aware CLIs. **PAL has no equivalent.**
 - 🌐 **75+ providers through one integration.** clink + opencode routes a single call to OpenAI, Anthropic, Google, Ollama, OpenRouter, xAI, Mistral, Groq, DeepSeek, and ~70 more via `provider/model` syntax. No per-provider implementation work.
 - 🧠 **2000+ models, auto-discovered.** Every model from every authenticated provider appears at startup via [LiteLLM](https://github.com/BerriAI/litellm); a **weekly CI workflow** opens a PR with the latest catalog. Auto-mode picks the smartest available model using `intelligence_score`, not hardcoded preference lists that go stale.
 - ⚡ **Native Anthropic provider.** `ANTHROPIC_API_KEY` activates Claude directly over the Messages API — a curated latest-two-generations catalog (Fable 5.1 / 5, Opus 5.5 / 5 / 4.8, Sonnet 5.5 / 5 / 4.6, Haiku 5.5 / 4.5) with Unison's thinking modes mapped onto adaptive-thinking effort levels (or extended-thinking budgets on the older models that take them). The `opus` / `sonnet` / `haiku` / `claude` aliases resolve natively ahead of OpenRouter. **PAL reaches Claude only through OpenRouter.**
+- 🔑 **Your ChatGPT plan instead of an API key (experimental).** `unison-mcp-server auth login chatgpt` signs you in, and the GPT models of your plan become available as `chatgpt/<model>` in every tool that calls a model, with no OpenAI key. A plan request never moves to an API key, and each response says that your ChatGPT account paid. It uses OpenAI's preview of ChatGPT sign-in for open-source tools: OpenAI can change or stop it, and whether its terms cover a local MCP server is not confirmed. Not available in Docker ([guide](docs/subscriptions.md)). **PAL needs an API key for every OpenAI model.**
+- ⚠️ **Your Claude plan through your own Claude Code (off until you accept a warning).** This is not an Anthropic-approved integration and can put your Claude account at risk: read the [warning](docs/subscriptions.md#read-this-before-you-turn-it-on) first. After `unison-mcp-server auth enable claude`, `claude-cli/opus`, `claude-cli/sonnet` and `claude-cli/haiku` run in your installed `claude` program, without tools and only while it is signed in with a plan. Unison never handles the login. An `ANTHROPIC_API_KEY` is the route Anthropic prefers. **PAL has no plan-backed Claude models; its clink runs Claude Code as a full agent.**
 - 💸 **Batch execution at about half price.** `execution_mode="batch"` on [`chat`](docs/tools/chat.md) and [`consensus`](docs/tools/consensus.md) runs the call through OpenRouter's asynchronous Batch API. It trades latency for cost: a call waits a bounded ~45s, then returns a `batch_handle` you resume later, even after a server restart. Consensus submits one batch per model and joins them under one handle. Limits: OpenRouter only, text only, only models OpenRouter lists as `<slug>:batch` (a family alias such as `opus`, `gemini` or `flash` resolves to the latest batch-listed model of its family, and a full slug batches when OpenRouter lists it, curated or not; `listmodels` shows what each alias resolves to), and no provider-side cancel (cancelling is local and the provider batch is still billed); OpenRouter keeps results 30 days. See the [batch guide](docs/tools/batch.md).
 - 🛡️ **Production reliability.** Optional **SQLite conversation backend** survives restarts; a **per-provider circuit breaker** fails fast on outages so consensus doesn't hang on a dead provider.
 - 🔌 **Pip-installable tool plugins.** Third-party packages add tools via `[project.entry-points."unison.tools"]` — validated, quarantined on failure, never able to crash the server ([guide](docs/plugins.md)). Opt-in **structured observability**: JSON activity logs (`UNISON_JSON_LOGS`) and OpenTelemetry spans/metrics per tool call (`UNISON_OTEL_ENABLED`), credential-redacted end to end.
@@ -284,6 +286,8 @@ Unison inherits the entire PAL feature set. Every row below is an addition or ha
 | **Safe working directory for sub-CLIs** | — | `working_dir` is **optional**: clink derives it — conversation → the project root of the files you pass (VCS root outranks package markers, git worktrees resolve to the worktree) → host MCP roots as a fence (on by default; `CLINK_MCP_ROOTS=legacy` skips the modern-era exchange Claude Code needs, `off` never asks) → manifest → `CLINK_DEFAULT_WORKING_DIR` → a guarded server cwd — and **refuses** (`ambiguous`, `roots_conflict`, `underivable`, …) instead of guessing. A broadness guard rejects `/`, system directories, shared containers and temp roots, and every response reports `working_dir`, `working_dir_source` and `working_dir_warnings` |
 | **Provider reach via one integration** | One provider per implementation | **75+ providers** through opencode via `provider/model` syntax (OpenAI, Anthropic, Google, Ollama, OpenRouter, xAI, Mistral, Groq, DeepSeek, …) |
 | **Native Anthropic (Claude) provider** | — (Claude reachable only via OpenRouter) | `ANTHROPIC_API_KEY` activates the Messages API directly: latest-two-generations catalog (Fable 5.1/5, Opus 5.5/5/4.8, Sonnet 5.5/5/4.6, Haiku 5.5/4.5), thinking modes mapped onto adaptive-thinking effort or extended-thinking budgets per model, `ANTHROPIC_ALLOWED_MODELS` restrictions, `ANTHROPIC_API_URL` gateway override |
+| **ChatGPT plan instead of an API key** _(experimental)_ | — (OpenAI models need an API key) | `auth login chatgpt` makes the models OpenAI lists for your account available as `chatgpt/<model>`. Plan names never reach another provider, `charged_to` names the payer, `CHATGPT_ALLOWED_MODELS` restricts them, and `UNISON_PREFER_SUBSCRIPTIONS` opts ordinary names and auto mode in. Built on an OpenAI preview; not in Docker or batch ([guide](docs/subscriptions.md)) |
+| **Claude plan instead of an API key** _(at your own risk)_ | — (clink runs Claude Code as a full agent) | ⚠️ This is not an Anthropic-approved integration and can put your Claude account at risk ([warning](docs/subscriptions.md#read-this-before-you-turn-it-on)). Off until a person accepts that in a terminal with `auth enable claude`; then `claude-cli/<model>` runs in your own Claude Code, without tools. Refuses any login that is not a plan; `CLAUDE_CLI_ALLOWED_MODELS` restricts it; not in Docker or batch |
 | **Model catalog** | Static JSON files, manually curated — go stale the day a provider ships a new model | **2000+ models auto-discovered** via [LiteLLM](https://github.com/BerriAI/litellm) at startup, with curated overrides for tuned metadata |
 | **Discovered vs curated** | All models treated equally | `listmodels` distinguishes curated (hand-tuned `intelligence_score`, aliases) from auto-discovered |
 | **Auto-mode model selection** | Hardcoded preference lists per provider | Data-driven using `intelligence_score` and capability flags — newly discovered high-scoring models surface automatically |
@@ -311,6 +315,8 @@ Unison inherits the entire PAL feature set. Every row below is an addition or ha
 - **[X.AI](https://console.x.ai/)** - Grok models
 - **[DIAL](https://dialx.ai/)** - Vendor-agnostic model access
 - **[Ollama](https://ollama.ai/)** - Local models (free)
+- **[Your ChatGPT plan](docs/subscriptions.md)** (experimental) - GPT models without a key: install first, then sign in
+- **[Your Claude plan](docs/subscriptions.md#claude-plan)** (at your own risk) - Not approved by Anthropic and can put your account at risk: read the warning first
 
 **2. Install** (choose one):
 
@@ -377,7 +383,7 @@ Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
 
 ## Provider Configuration
 
-Unison activates any provider that has credentials in your `.env`. See `.env.example` for deeper customization.
+Unison activates any provider that has credentials in your `.env`, and your [ChatGPT plan](docs/subscriptions.md) (experimental) while you are signed in. A [Claude plan](docs/subscriptions.md#claude-plan) is used only after you accept a warning about the risk to your account. See `.env.example` for deeper customization.
 
 **Circuit Breaker** — Each provider has a built-in circuit breaker that detects sustained provider-side failures (outages, timeouts, connection errors, 5xx, and 408/429 rate-limit or quota responses) and fails fast instead of waiting through the full retry cycle. When a provider fails `CIRCUIT_FAILURE_THRESHOLD` consecutive times (default 5), its circuit opens and requests return immediately for `CIRCUIT_RESET_TIMEOUT_SECONDS` (default 60s) before probing recovery. Request-level 4xx errors such as 400, 401, 403, 404 and 422 (bad request, revoked or invalid key, unknown model) are treated as caller faults and do not count toward the threshold. The consensus tool automatically skips unavailable providers and synthesizes from the rest. See `.env.example` for configuration options.
 
@@ -599,6 +605,8 @@ DISABLED_TOOLS=
 
 **Model Support**
 - **Multiple providers** - Gemini, OpenAI, Anthropic, Azure, X.AI, OpenRouter, DIAL, Ollama
+- **[ChatGPT plan sign-in](docs/subscriptions.md)** (experimental) - Use the GPT models of your own ChatGPT plan without an API key
+- **[Claude plan through your own Claude Code](docs/subscriptions.md#claude-plan)** (at your own risk) - Not an Anthropic-approved integration; off until you accept the warning
 - **Latest models** - Claude Fable 5.1 / Opus 5.5, GPT-5, Gemini 3.0 Pro, O3, Grok-4, local Llama
 - **Automatic model discovery** - New models appear at startup via [LiteLLM](https://github.com/BerriAI/litellm) integration, no manual config needed
 - **[Thinking modes](docs/advanced-usage.md#thinking-modes)** - Control reasoning depth vs cost
@@ -641,6 +649,7 @@ DISABLED_TOOLS=
 - [Tools Reference](docs/tools/) - All tools with examples
 - [Advanced Usage](docs/advanced-usage.md) - Power user features
 - [Configuration](docs/configuration.md) - Environment variables, restrictions
+- [Use Your ChatGPT or Claude Plan](docs/subscriptions.md) - Instead of an API key (ChatGPT is experimental, Claude is at your own risk)
 - [Adding Providers](docs/adding_providers.md) - Provider-specific setup (OpenAI, Azure, custom gateways)
 - [Model Ranking Guide](docs/model_ranking.md) - How intelligence scores drive auto-mode suggestions
 

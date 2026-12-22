@@ -14,6 +14,7 @@ from utils.model_context import ModelContext
 
 if TYPE_CHECKING:
     from providers.registry import ModelProviderRegistry
+    from providers.shared import ModelResponse
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,7 @@ class ToolExecutionContext:
         remaining_tokens: Token budget remaining after conversation history (0 if not a continuation).
         original_user_prompt: The user's original prompt before conversation history enhancement ("" if not a continuation).
         registry: The ModelProviderRegistry instance for this request (None for legacy/test paths).
+        model_response: The answer a workflow tool got from its model during this request (None when it called none).
     """
 
     model_context: ModelContext
@@ -38,6 +40,7 @@ class ToolExecutionContext:
     remaining_tokens: int = 0
     original_user_prompt: str = ""
     registry: Optional["ModelProviderRegistry"] = field(default=None, repr=False)
+    model_response: Optional["ModelResponse"] = field(default=None, repr=False)
 
     @classmethod
     def from_arguments(cls, args: dict) -> Optional["ToolExecutionContext"]:

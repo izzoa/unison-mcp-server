@@ -85,6 +85,9 @@ class ModelContext:
             registry = get_default_registry()
             self._provider = registry.get_provider_for_model(self.model_name)
             if not self._provider:
+                explanation = registry.explain_unavailable(self.model_name)
+                if explanation:
+                    raise ValueError(explanation)
                 available_models = registry.get_available_model_names()
                 if available_models:
                     available_text = ", ".join(available_models)

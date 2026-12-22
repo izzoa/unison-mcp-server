@@ -3,8 +3,10 @@ Pytest configuration for Unison MCP Server tests
 """
 
 import asyncio
+import atexit
 import importlib
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -41,6 +43,13 @@ set_discovery_enabled(False)
 # Set default model to a specific value for tests to avoid auto mode
 # This prevents all tests from failing due to missing model parameter
 os.environ["DEFAULT_MODEL"] = "gemini-2.5-flash"
+
+# No test may read or write the developer's real ChatGPT or Claude sign-in. Set before any project import, and also
+# inherited by processes that tests start. test_subscription_auth_store.py checks it.
+os.environ["UNISON_AUTH_DIR"] = tempfile.mkdtemp(prefix="unison-test-auth-")
+atexit.register(shutil.rmtree, os.environ["UNISON_AUTH_DIR"], ignore_errors=True)
+# A server that a test starts must not find, and try to settle, the developer's real batches.
+os.environ["BATCH_STORE_PATH"] = os.path.join(os.environ["UNISON_AUTH_DIR"], "batches", "batches.db")
 
 # Force reload of config module to pick up the env var
 import config  # noqa: E402
@@ -230,10 +239,13 @@ def clear_model_restriction_env(monkeypatch):
         "XAI_ALLOWED_MODELS",
         "OPENROUTER_ALLOWED_MODELS",
         "DIAL_ALLOWED_MODELS",
+        "CHATGPT_ALLOWED_MODELS",
+        "CLAUDE_CLI_ALLOWED_MODELS",
     ]
 
     for var in restriction_vars:
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr("utils.model_restrictions._restriction_service", None)  # one built by an earlier test
 
 
 @pytest.fixture(autouse=True)
@@ -268,6 +280,18 @@ def disable_force_env_override(monkeypatch):
         yield
     finally:
         env_config.reload_env()
+
+
+@pytest.fixture(autouse=True)
+def _private_auth_dir(tmp_path_factory, monkeypatch):
+    """Each test gets its own empty sign-in folder, also when it clears the environment."""
+
+    from utils.subscription_auth import store
+
+    folder = tmp_path_factory.mktemp("auth") / "auth"
+    monkeypatch.setenv(store.AUTH_DIR_ENV, str(folder))
+    monkeypatch.setattr(store, "_home_auth_dir", lambda: folder)
+    return folder
 
 
 @pytest.fixture(autouse=True)

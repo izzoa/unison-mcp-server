@@ -7,6 +7,7 @@ from utils.env import get_env
 
 from .base import ModelProvider
 from .shared import ProviderType
+from .shared.plan_names import PLAN_PREFIXES, only_by_name, prefer_subscriptions, reserved_provider
 
 if TYPE_CHECKING:
     from tools.models import ToolModelCategory
@@ -62,6 +63,7 @@ class ModelProviderRegistry:
 
     # Provider priority order for model selection
     # Native APIs first, then custom endpoints, then catch-all providers
+    # Plan providers are not listed: _route_order() puts them last, or first when the user prefers them
     PROVIDER_PRIORITY_ORDER = [
         ProviderType.GOOGLE,  # Direct Gemini access
         ProviderType.OPENAI,  # Direct OpenAI access
@@ -164,7 +166,9 @@ class ModelProviderRegistry:
                 api_version=azure_version,
             )
         else:
-            if not api_key:
+            if provider_type in PLAN_PREFIXES:
+                api_key = ""  # these use the user's saved sign-in
+            elif not api_key:
                 return None
             # Initialize non-custom provider with just API key
             provider = provider_class(api_key=api_key)
@@ -173,6 +177,42 @@ class ModelProviderRegistry:
         self._initialized_providers[provider_type] = provider
 
         return provider
+
+    def _route_order(self, *, plans_last: bool = False) -> list[ProviderType]:
+        """Every provider in the order it is considered: plans last, or first when the user prefers them."""
+
+        plans = list(PLAN_PREFIXES)
+        if prefer_subscriptions() and not plans_last:
+            return plans + self.PROVIDER_PRIORITY_ORDER
+        return self.PROVIDER_PRIORITY_ORDER + plans
+
+    def _providers_to_ask(self, model_name: str) -> list[ProviderType]:
+        """A name reserved for a plan is never offered to another provider, which could accept and bill it."""
+
+        owner = reserved_provider(model_name)
+        return self._route_order() if owner is None else [owner]
+
+    @staticmethod
+    def _may_list(provider_type: ProviderType, model_name: str) -> bool:
+        return reserved_provider(model_name) in (None, provider_type)
+
+    def explain_unavailable(self, model_name: str) -> str | None:
+        """Why a name reserved for a plan cannot be used and what to run; ``None`` for every other name.
+
+        Every "model is not available" message uses this, so that none of them suggests a model with another payer.
+        """
+
+        owner = reserved_provider(model_name)
+        if owner is None:
+            return None
+        provider = self.get_provider(owner)
+        if provider is not None:
+            try:
+                provider.get_capabilities(model_name)
+            except ValueError as exc:
+                return str(exc)
+        prefix = PLAN_PREFIXES[owner]
+        return f"Model '{model_name}' is not available. This server offers no '{prefix}' models."
 
     @staticmethod
     def provider_can_batch(provider: ModelProvider, model_name: str) -> bool:
@@ -205,6 +245,9 @@ class ModelProviderRegistry:
         2. CUSTOM - For local/private models with specific endpoints
         3. OPENROUTER - Catch-all for cloud models via unified API
 
+        Plan providers come after these, or before them with UNISON_PREFER_SUBSCRIPTIONS. A name reserved for a plan
+        is only ever answered by that plan's provider.
+
         Args:
             model_name: Name of the model (e.g., "gemini-2.5-flash", "gpt5")
             require_batch: Batch execution was requested. Only a provider that can batch the
@@ -222,7 +265,7 @@ class ModelProviderRegistry:
         logging.debug(f"Registry instance: {self}")
         logging.debug(f"Available providers in registry: {list(self._providers.keys())}")
 
-        for provider_type in self.PROVIDER_PRIORITY_ORDER:
+        for provider_type in self._providers_to_ask(model_name):
             if provider_type in self._providers:
                 logging.debug(f"Found {provider_type} in registry")
                 # Get or create provider instance
@@ -253,7 +296,7 @@ class ModelProviderRegistry:
         ``None`` when no provider has one (the generic "no provider can batch it" then applies).
         """
 
-        for provider_type in self.PROVIDER_PRIORITY_ORDER:
+        for provider_type in self._providers_to_ask(model_name):
             if provider_type not in self._providers:
                 continue
             provider = self.get_provider(provider_type)
@@ -292,8 +335,9 @@ class ModelProviderRegistry:
         # get_provider_for_model() actually routes. Previously this iterated in
         # registration order with last-write-wins, which could attribute a name to
         # the wrong (lowest-priority) provider.
-        ordered_types = [pt for pt in self.PROVIDER_PRIORITY_ORDER if pt in self._providers]
-        ordered_types += [pt for pt in self._providers if pt not in self.PROVIDER_PRIORITY_ORDER]
+        route_order = self._route_order()
+        ordered_types = [pt for pt in route_order if pt in self._providers]
+        ordered_types += [pt for pt in self._providers if pt not in route_order]
 
         for provider_type in ordered_types:
             provider = self.get_provider(provider_type)
@@ -306,7 +350,14 @@ class ModelProviderRegistry:
                 logging.warning("Provider %s does not implement list_models", provider_type)
                 continue
 
-            if restriction_service and restriction_service.has_restrictions(provider_type):
+            available = [name for name in available if self._may_list(provider_type, name)]
+
+            # A plan provider's own list is already filtered, and it includes the ordinary names the plan answers to.
+            if (
+                restriction_service
+                and provider_type not in PLAN_PREFIXES
+                and restriction_service.has_restrictions(provider_type)
+            ):
                 restricted_display = self._collect_restricted_display_names(
                     provider,
                     provider_type,
@@ -315,7 +366,8 @@ class ModelProviderRegistry:
                 )
                 if restricted_display:
                     for model_name in restricted_display:
-                        models.setdefault(model_name, provider_type)
+                        if self._may_list(provider_type, model_name):
+                            models.setdefault(model_name, provider_type)
                     continue
 
             for model_name in available:
@@ -456,12 +508,14 @@ class ModelProviderRegistry:
 
         # Filter by restrictions
         for model_name in supported_models:
-            if restriction_service.is_allowed(provider_type, model_name):
+            if self._may_list(provider_type, model_name) and restriction_service.is_allowed(provider_type, model_name):
                 allowed_models.append(model_name)
 
         return allowed_models
 
-    def get_preferred_fallback_model(self, tool_category: Optional["ToolModelCategory"] = None) -> str:
+    def get_preferred_fallback_model(
+        self, tool_category: Optional["ToolModelCategory"] = None, *, for_batch: bool = False
+    ) -> str:
         """Get the preferred fallback model based on provider priority and tool category.
 
         This method orchestrates model selection by:
@@ -471,6 +525,7 @@ class ModelProviderRegistry:
 
         Args:
             tool_category: Optional category to influence model selection
+            for_batch: Consider plans last even when the user prefers them, because a plan cannot run a batch
 
         Returns:
             Model name string for fallback use
@@ -479,13 +534,18 @@ class ModelProviderRegistry:
 
         effective_category = tool_category or ToolModelCategory.BALANCED
         first_available_model = None
+        named_only: list[str] = []
 
         # Ask each provider for their preference in priority order
-        for provider_type in self.PROVIDER_PRIORITY_ORDER:
+        for provider_type in self._route_order(plans_last=for_batch):
+            if first_available_model and provider_type in PLAN_PREFIXES:
+                break  # OpenRouter, custom, DIAL and Azure state no preference, and still come before a plan
             provider = self.get_provider(provider_type)
             if provider:
                 # 1. Registry filters the models first
                 allowed_models = self._get_allowed_models_for_provider(provider, provider_type)
+                named_only += [name for name in allowed_models if only_by_name(name)]
+                allowed_models = [name for name in allowed_models if not only_by_name(name)]
 
                 if not allowed_models:
                     continue
@@ -508,8 +568,18 @@ class ModelProviderRegistry:
             logging.debug(f"No provider preference, using first available: {first_available_model}")
             return first_available_model
 
+        if named_only:
+            names = ", ".join(sorted(named_only))
+            raise ValueError(f"No model can be chosen automatically. Available only when you name it: {names}")
+
         # Ultimate fallback if no providers have models
-        raise ValueError("No models available from any configured provider")
+        message = "No models available from any configured provider"
+        for provider_type in PLAN_PREFIXES:
+            provider = self.get_provider(provider_type)
+            problem = provider.availability_problem() if provider else None
+            if problem:
+                message = f"{message}. {problem}"
+        raise ValueError(message)
 
     def get_available_providers_with_keys(self) -> list[ProviderType]:
         """Get list of provider types that have valid API keys.

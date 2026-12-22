@@ -451,6 +451,7 @@ class TestGetRestrictionNote:
 
     def test_every_restriction_env_var_yields_a_note(self, monkeypatch):
         """Drift guard: any provider enforced by ModelRestrictionService must reach the note."""
+        from providers.shared.plan_names import PLAN_PREFIXES
         from tools.shared.model_schema_builder import ModelSchemaBuilder
         from utils.model_restrictions import ModelRestrictionService
 
@@ -459,6 +460,8 @@ class TestGetRestrictionNote:
 
         builder = ModelSchemaBuilder(tool_name="chat")
         for provider_type, env_var in ModelRestrictionService.ENV_VARS.items():
+            if provider_type in PLAN_PREFIXES:
+                continue  # their allowed models are named in the sentence about the plan
             monkeypatch.setenv(env_var, "some-model")
             note = builder._get_restriction_note()
             assert note is not None and "some-model" in note, f"{env_var} ({provider_type.value}) missing from note"

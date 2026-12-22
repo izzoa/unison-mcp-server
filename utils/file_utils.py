@@ -49,6 +49,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from .file_types import BINARY_EXTENSIONS, CODE_EXTENSIONS, IMAGE_EXTENSIONS, TEXT_EXTENSIONS
 from .security_config import EXCLUDED_DIRS, is_dangerous_path
@@ -810,7 +811,7 @@ def read_file_safely(file_path: str, max_size: int = 10 * 1024 * 1024) -> str | 
         return None
 
 
-def check_total_file_size(files: list[str], model_name: str) -> dict | None:
+def check_total_file_size(files: list[str], model_name: str, model_context: Any = None) -> dict | None:
     """
     Check if total file sizes would exceed token threshold before embedding.
 
@@ -824,6 +825,7 @@ def check_total_file_size(files: list[str], model_name: str) -> dict | None:
     Args:
         files: List of file paths to check
         model_name: The resolved model name for context-aware thresholds (required)
+        model_context: The context whose limits apply, when not those of the provider that ``model_name`` finds
 
     Returns:
         Dict with `code_too_large` response if too large, None if acceptable
@@ -842,7 +844,7 @@ def check_total_file_size(files: list[str], model_name: str) -> dict | None:
 
     from utils.model_context import ModelContext
 
-    model_context = ModelContext(model_name)
+    model_context = model_context or ModelContext(model_name)
     token_allocation = model_context.calculate_token_allocation()
 
     # Dynamic threshold based on model capacity

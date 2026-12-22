@@ -623,4 +623,7 @@ def test_the_provider_types_this_suite_covers_are_all_of_them():
         ProviderType.DIAL,
         ProviderType.CUSTOM,
         ProviderType.OPENROUTER,
+        # Signed-in plans: a temperature is never sent, and LiteLLM publishes no figures for these routes.
+        ProviderType.CHATGPT,
+        ProviderType.CLAUDE_CLI,
     } == set(ProviderType)

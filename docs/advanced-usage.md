@@ -114,7 +114,7 @@ OPENAI_ALLOWED_MODELS=o3,o4-mini
 
 ### Thinking Modes & Token Budgets
 
-These only apply to Gemini and native Anthropic models that support extended thinking; other providers ignore `thinking_mode`. Each mode is a share of the model's maximum thinking budget, not a fixed token count:
+These only apply to Gemini and native Anthropic models that support extended thinking, and to plan models (`chatgpt/...` and `claude-cli/...`), which get the closest reasoning level they accept; other providers ignore `thinking_mode`. For Gemini and Anthropic, each mode is a share of the model's maximum thinking budget, not a fixed token count:
 
 | Mode | Share of max thinking budget | Use Case |
 |------|------------------------------|----------|

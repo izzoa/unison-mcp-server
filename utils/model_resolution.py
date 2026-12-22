@@ -9,6 +9,8 @@ model resolution.
 import logging
 from typing import Any
 
+from providers.shared.plan_names import CHARGED_TO, PAID_CREDITS, PLAN_PREFIXES
+
 logger = logging.getLogger(__name__)
 
 
@@ -58,6 +60,30 @@ def resolution_metadata(requested: str | None, resolved: str | None) -> dict[str
     if requested.casefold() == resolved.casefold():
         return {}
     return {"model_requested": requested, "model_resolved": resolved}
+
+
+def answer_metadata(requested: str | None, response: Any) -> dict[str, str]:
+    """
+    Describe who paid for an answer, and the model that gave it when that is not the one the caller named.
+
+    Args:
+        requested: The identifier the caller supplied.
+        response: The provider's ``ModelResponse``, or None when no model was called.
+
+    Returns:
+        :func:`resolution_metadata`, and for a plan provider also ``charged_to``. The model a plan service reports
+        having used replaces the catalog name when they differ.
+    """
+    provider = getattr(response, "provider", None)
+    if provider not in CHARGED_TO:
+        return resolution_metadata(requested, getattr(response, "model_name", None))
+    resolved = response.model_name
+    details = response.metadata or {}
+    reported = details.get("model")
+    if isinstance(reported, str) and resolved.casefold() != f"{PLAN_PREFIXES[provider]}{reported}".casefold():
+        resolved = reported
+    charged_to = PAID_CREDITS if details.get("paid_credits") is True else CHARGED_TO[provider]
+    return {**resolution_metadata(requested, resolved), "charged_to": charged_to}
 
 
 def resolve_fallback_model(tool: Any, error_context: str) -> str:

@@ -131,6 +131,15 @@ class CircuitBreaker:
             elif self._state is CircuitState.CLOSED:
                 self._failure_count = 0
 
+    def record_neutral(self) -> None:
+        """Record a request that failed for a reason unrelated to the provider's health.
+
+        It says nothing about the provider, so it only frees the trial slot for the next request.
+        """
+        with self._lock:
+            if self._state is CircuitState.HALF_OPEN:
+                self._half_open_in_flight = max(0, self._half_open_in_flight - 1)
+
     def record_failure(self) -> None:
         """Record a failed provider call (after retries exhausted)."""
         with self._lock:

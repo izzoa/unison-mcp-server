@@ -15,20 +15,20 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "litellm>=1.50.0",  # Model metadata discovery (model_cost, get_model_info)
     "tiktoken>=0.7.0",  # OpenAI-compatible token counting (also available via openai SDK)
+    "pyjwt[crypto]>=2.8.0",  # Verifies the identity token returned by ChatGPT sign-in
+    "filelock>=3.12.0",  # One Unison process at a time renews a shared ChatGPT sign-in
 ]
 
 [tool.setuptools.packages.find]
 exclude = ["tests*", "simulator_tests*", "docker*", "docs*", "examples*", "scripts*"]
 
 [tool.setuptools]
-py-modules = ["server", "config"]
+py-modules = ["server", "config", "auth_cli"]
 
 [tool.setuptools.package-data]
-"*" = [
-    "conf/*.json",
-    "conf/cli_clients/*.json",
-    "systemprompts/clink/*.txt",
-]
+# Patterns are relative to the package that holds the files
+conf = ["*.json", "cli_clients/*.json"]
+systemprompts = ["clink/*.txt"]
 
 [tool.setuptools.data-files]
 "conf" = [
@@ -39,6 +39,8 @@ py-modules = ["server", "config"]
     "conf/litellm_published_limits.json",
     "conf/azure_models.json",
     "conf/openai_models.json",
+    "conf/chatgpt_models.json",
+    "conf/claude_cli_models.json",
     "conf/gemini_models.json",
     "conf/xai_models.json",
     "conf/dial_models.json",
@@ -62,7 +64,7 @@ observability = [
 ]
 
 [project.scripts]
-unison-mcp-server = "server:run"
+unison-mcp-server = "auth_cli:main"
 
 # Dev/test tooling (PEP 735). Locked via uv.lock together with runtime deps;
 # pip consumers install the exported requirements-dev.lock.txt instead.
@@ -259,6 +261,17 @@ module = [
     "utils.mcp_context",
     "clink.workdir",
     "utils.launch_info",
+    "utils.subscription_auth.store",
+    "utils.subscription_auth.session",
+    "utils.subscription_auth.chatgpt",
+    "utils.subscription_auth.claude",
+    "auth_cli",
+    "providers.chatgpt",
+    "providers.registries.chatgpt",
+    "providers.claude_cli",
+    "providers.registries.claude_cli",
+    "providers.shared.plan_names",
+    "providers.shared.responses_format",
     "build_mockups",
     "refresh_openrouter_batch_catalog",
 ]

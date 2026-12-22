@@ -16,3 +16,6 @@ class ProviderType(Enum):
     OPENROUTER = "openrouter"
     CUSTOM = "custom"
     DIAL = "dial"
+    # Signed-in plans, not API keys. Their model names always start with ``chatgpt/`` or ``claude-cli/``.
+    CHATGPT = "chatgpt"
+    CLAUDE_CLI = "claude_cli"

@@ -31,14 +31,17 @@ from typing import Any
 from mcp.types import TextContent
 
 from config import MCP_PROMPT_SIZE_LIMIT
+from providers.shared.plan_names import CHARGED_TO
 from utils.conversation_memory import add_turn, create_thread
-from utils.model_resolution import resolution_metadata
-from utils.observability import instrument_generate as _instrument_generate
+from utils.model_resolution import answer_metadata, resolution_metadata
+from utils.observability import generate_without_blocking
 
 from ..shared.base_models import ConsolidatedFindings
 from ..shared.exceptions import ToolExecutionError
 
 logger = logging.getLogger(__name__)
+
+_PLAN_PROVIDER_NAMES = {provider_type.value for provider_type in CHARGED_TO}
 
 
 class BaseWorkflowMixin(ABC):
@@ -1207,13 +1210,19 @@ class BaseWorkflowMixin(ABC):
                     "provider_used": provider_name,
                 }
 
-                # Report when the provider resolves the supplied identifier to a different model.
-                try:
-                    canonical_name = model_context.capabilities.model_name
-                except Exception as resolution_error:
-                    logger.debug("Could not determine the resolved model name: %s", resolution_error)
-                    canonical_name = None
-                metadata.update(resolution_metadata(resolved_model_name, canonical_name))
+                if provider_name in _PLAN_PROVIDER_NAMES:
+                    # A person's plan is named only when this step used it.
+                    if _exec_ctx.model_response is None:
+                        metadata = {"tool_name": self.get_name()}
+                    metadata.update(answer_metadata(resolved_model_name, _exec_ctx.model_response))
+                else:
+                    # Report when the provider resolves the supplied identifier to a different model.
+                    try:
+                        canonical_name = model_context.capabilities.model_name
+                    except Exception as resolution_error:
+                        logger.debug("Could not determine the resolved model name: %s", resolution_error)
+                        canonical_name = None
+                    metadata.update(resolution_metadata(resolved_model_name, canonical_name))
 
                 # Preserve existing metadata and add workflow metadata
                 if "metadata" not in response_data:
@@ -1664,6 +1673,8 @@ class BaseWorkflowMixin(ABC):
             thinking_mode = self.get_request_thinking_mode(request)
             images = list(set(self.consolidated_findings.images)) if self.consolidated_findings.images else None
             supports_streaming = getattr(self, "supports_streaming", False)
+            if provider.get_provider_type().value in _PLAN_PROVIDER_NAMES:
+                supports_streaming = False  # text chunks do not say which model answered; plan answers report it
 
             if supports_streaming:
                 response_text = await self._generate_stream(
@@ -1676,12 +1687,8 @@ class BaseWorkflowMixin(ABC):
                     images=images,
                 )
             else:
-                # Offload to a worker thread so the blocking provider call + retry
-                # sleeps do not freeze the event loop (non-streaming expert
-                # analysis). to_thread(generate_content) keeps sync-method stubs
-                # in tests working.
-                model_response = await asyncio.to_thread(
-                    _instrument_generate(provider),
+                model_response = await generate_without_blocking(
+                    provider,
                     prompt=prompt,
                     model_name=model_name,
                     system_prompt=system_prompt,
@@ -1690,6 +1697,12 @@ class BaseWorkflowMixin(ABC):
                     images=images,
                 )
                 response_text = model_response.content
+
+                from utils.tool_execution_context import ToolExecutionContext
+
+                execution_context = ToolExecutionContext.from_arguments(arguments)
+                if execution_context:
+                    execution_context.model_response = model_response
 
             if response_text:
                 content = response_text.strip()

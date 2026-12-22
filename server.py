@@ -7,6 +7,14 @@ live in the ``handlers/`` package; tool definitions and instantiation are
 managed by ``tools.registry.ToolRegistry``.
 """
 
+if __name__ == "__main__":  # ``python server.py auth ...`` must not open the server's logs or load plugins
+    import sys
+
+    if sys.argv[1:2] == ["auth"]:
+        from auth_cli import run_auth
+
+        sys.exit(run_auth(sys.argv[2:]))
+
 import asyncio
 import logging
 import os
@@ -20,6 +28,7 @@ from mcp.types import PromptsCapability, ServerCapabilities, ToolsCapability
 
 from config import DEFAULT_MODEL, __version__
 from handlers import prompt_handlers, tool_handlers
+from providers.claude_cli import stop_all as stop_claude_programs
 from providers.configure import configure_providers
 from tools.registry import ToolRegistry
 from utils.env import env_override_enabled, get_env
@@ -207,10 +216,11 @@ async def main():
                 ),
             )
     finally:
-        # Deterministically cancel background clink jobs so their CLI process
-        # trees are reaped before the loop tears down.
+        # Deterministically stop Claude Code requests and cancel background clink
+        # jobs so their process trees are reaped before the loop tears down.
         from tools.clink_jobs import shutdown_clink_jobs
 
+        stop_claude_programs()
         await shutdown_clink_jobs()
 
 
@@ -240,7 +250,7 @@ def _resolve_pathological_cwd(cwd: Path | None = None) -> Path | None:
     return None
 
 
-def run():
+def run() -> None:
     """Console script entry point for unison-mcp-server."""
     target = _resolve_pathological_cwd()
     if target is not None:

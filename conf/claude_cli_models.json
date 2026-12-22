@@ -1,0 +1,108 @@
+{
+  "_README": {
+    "description": "Models offered through the user's own Claude Code program and Claude plan (providers/claude_cli.py).",
+    "documentation": "https://github.com/izzoa/unison-mcp-server/blob/main/docs/subscriptions.md",
+    "usage": "Offered only after the user accepts the warning of 'auth enable claude'. Claude Code chooses the current version of each family, and the response metadata names it.",
+    "field_descriptions": {
+      "model_name": "Always 'claude-cli/' followed by upstream_model. It has no aliases, so it never replaces an API-key model.",
+      "upstream_model": "Value for Claude Code's --model option",
+      "preferred_aliases": "Ordinary names this model also answers to when UNISON_PREFER_SUBSCRIPTIONS is on. Not allowed for Fable, which some plans charge to paid credits",
+      "intelligence_score": "1-20 human rating used as the primary signal for auto-mode model ordering",
+      "context_window": "Conservative on purpose: what a plan allows is not published per model",
+      "max_output_tokens": "Used for planning only. It is never sent"
+    }
+  },
+  "models": [
+    {
+      "model_name": "claude-cli/opus",
+      "upstream_model": "opus",
+      "preferred_aliases": [
+        "opus"
+      ],
+      "friendly_name": "Claude plan (Opus)",
+      "aliases": [],
+      "intelligence_score": 19,
+      "description": "Latest Claude Opus on your Claude plan - most capable of the models included in plan limits.",
+      "context_window": 200000,
+      "max_output_tokens": 64000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "claude-cli/sonnet",
+      "upstream_model": "sonnet",
+      "preferred_aliases": [
+        "sonnet",
+        "claude"
+      ],
+      "friendly_name": "Claude plan (Sonnet)",
+      "aliases": [],
+      "intelligence_score": 18,
+      "description": "Latest Claude Sonnet on your Claude plan - balanced quality and speed.",
+      "context_window": 200000,
+      "max_output_tokens": 64000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "claude-cli/haiku",
+      "upstream_model": "haiku",
+      "preferred_aliases": [
+        "haiku"
+      ],
+      "friendly_name": "Claude plan (Haiku)",
+      "aliases": [],
+      "intelligence_score": 13,
+      "description": "Latest Claude Haiku on your Claude plan - fastest.",
+      "context_window": 200000,
+      "max_output_tokens": 64000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "claude-cli/fable",
+      "upstream_model": "fable",
+      "preferred_aliases": [],
+      "friendly_name": "Claude plan (Fable)",
+      "aliases": [],
+      "intelligence_score": 20,
+      "description": "Latest Claude Fable on your Claude plan. Only used when you name it, because some plans charge it to paid usage credits.",
+      "context_window": 200000,
+      "max_output_tokens": 64000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": false,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    }
+  ]
+}

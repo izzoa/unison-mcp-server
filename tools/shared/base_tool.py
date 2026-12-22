@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from tools.models import ToolModelCategory
 
 from providers import ModelProvider
+from providers.shared.plan_names import reserved_provider
 from tools.shared.model_schema_builder import ModelSchemaBuilder
 from utils.conversation_memory import ConversationTurn
 from utils.env import get_env
@@ -623,7 +624,7 @@ When recommending searches, be specific about what information you need and why 
                 registry = self._get_openrouter_registry()
 
                 for alias in registry.list_aliases():
-                    if alias not in all_models:
+                    if alias not in all_models and reserved_provider(alias) is None:
                         all_models.append(alias)
             except Exception as exc:  # pragma: no cover - logged for observability
                 import logging
@@ -636,7 +637,7 @@ When recommending searches, be specific about what information you need and why 
             try:
                 registry = self._get_custom_registry()
                 for alias in registry.list_aliases():
-                    if alias not in all_models:
+                    if alias not in all_models and reserved_provider(alias) is None:
                         all_models.append(alias)
             except Exception as exc:  # pragma: no cover - logged for observability
                 import logging

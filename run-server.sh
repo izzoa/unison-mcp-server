@@ -1099,8 +1099,10 @@ migrate_env_file() {
     echo "  (Backup saved as .env.backup_*)"
 }
 
-# Check API keys and warn if missing (non-blocking)
+# Check API keys and warn if missing (non-blocking). $1 is the Python that has the dependencies installed:
+# without a key, it is asked whether a plan can be used instead.
 check_api_keys() {
+    local python_cmd="$1"
     local has_key=false
     local api_keys=(
         "GEMINI_API_KEY:your_gemini_api_key_here"
@@ -1128,6 +1130,11 @@ check_api_keys() {
         has_key=true
     fi
 
+    if [[ "$has_key" == false ]] && "$python_cmd" "$(get_script_dir)/server.py" auth status --quiet >/dev/null 2>&1; then
+        print_success "Your ChatGPT or Claude plan is connected, so no API key is needed"
+        has_key=true
+    fi
+
     if [[ "$has_key" == false ]]; then
         print_warning "No API keys found in .env!"
         echo ""
@@ -1140,6 +1147,10 @@ check_api_keys() {
         echo "  XAI_API_KEY=your-actual-key"
         echo "  DIAL_API_KEY=your-actual-key"
         echo "  OPENROUTER_API_KEY=your-actual-key"
+        echo ""
+        echo "Or use your ChatGPT plan instead of a key:"
+        echo "  \"$python_cmd\" \"$(get_script_dir)/server.py\" auth login chatgpt"
+        echo "For a Claude plan, first read the warning in docs/subscriptions.md"
         echo ""
         print_info "You can continue with development setup and add API keys later."
         echo ""
@@ -1199,6 +1210,12 @@ parse_env_variables() {
             "CUSTOM_MODEL_NAME"
             "DISABLED_TOOLS"
             "DEFAULT_MODEL"
+            "UNISON_PREFER_SUBSCRIPTIONS"
+            "CHATGPT_ALLOWED_MODELS"
+            "CLAUDE_CLI_ALLOWED_MODELS"
+            "CLAUDE_CLI_MAX_PROCESSES"
+            "CLAUDE_CLI_TIMEOUT_SECONDS"
+            "UNISON_AUTH_DIR"
             "LOG_LEVEL"
             "DEFAULT_THINKING_MODE_THINKDEEP"
             "CONVERSATION_TIMEOUT_HOURS"
@@ -2968,15 +2985,15 @@ main() {
         set +a
     fi
 
-    # Step 4: Check API keys (non-blocking - just warn if missing)
-    check_api_keys
-
-    # Step 5: Setup Python environment (uv-first approach)
+    # Step 4: Setup Python environment (uv-first approach)
     local python_cmd
     python_cmd=$(setup_environment) || exit 1
 
-    # Step 6: Install dependencies
+    # Step 5: Install dependencies
     install_dependencies "$python_cmd" || exit 1
+
+    # Step 6: Check API keys (non-blocking - just warn if missing)
+    check_api_keys "$python_cmd"
 
     # Step 7: Get absolute server path
     local script_dir=$(get_script_dir)

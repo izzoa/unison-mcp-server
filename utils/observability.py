@@ -21,6 +21,7 @@ unredacted credential in a span is exfiltration.
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import logging
 import os
@@ -361,6 +362,17 @@ async def instrumented_async_generate(provider: Any, /, *args: Any, **kwargs: An
         usage=usage if isinstance(usage, dict) else None,
     )
     return response
+
+
+async def generate_without_blocking(provider: Any, **kwargs: Any) -> Any:
+    """Call a provider from the event loop.
+
+    A provider with its own async client is awaited, so that cancelling the tool call stops the request. The others
+    block, so they run in a worker thread, which cannot be stopped.
+    """
+    if getattr(provider, "NATIVE_ASYNC", False) is True:
+        return await instrumented_async_generate(provider, **kwargs)
+    return await asyncio.to_thread(instrument_generate(provider), **kwargs)
 
 
 def instrument_stream(provider: Any, chunks: Iterator[Any], *, model: str) -> Iterator[Any]:

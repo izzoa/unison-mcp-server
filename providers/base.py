@@ -206,6 +206,14 @@ class ModelProvider(ABC):
         )
         return cap
 
+    # True when async_generate_content does its own waiting instead of using a thread, so cancelling it stops the request
+    NATIVE_ASYNC = False
+
+    def availability_problem(self) -> str | None:
+        """Why this provider cannot be used right now and what to run, or ``None``. Local checks only."""
+
+        return None
+
     def get_all_model_capabilities(self) -> dict[str, ModelCapabilities]:
         """Return statically declared capabilities when available."""
 
@@ -794,6 +802,8 @@ class ModelProvider(ABC):
                     # provider.
                     if self._is_provider_unhealthy_error(exc):
                         self._circuit_breaker.record_failure()
+                    else:
+                        self._circuit_breaker.record_neutral()
                     raise
                 if attempt_number >= attempts:
                     # Retryable error that exhausted all attempts => the provider
@@ -864,6 +874,9 @@ class ModelProvider(ABC):
                 result = await operation()
                 self._circuit_breaker.record_success()
                 return result
+            except asyncio.CancelledError:
+                self._circuit_breaker.record_neutral()
+                raise
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 attempt_number = attempt_index + 1
@@ -872,6 +885,8 @@ class ModelProvider(ABC):
                 if not retryable:
                     if self._is_provider_unhealthy_error(exc):
                         self._circuit_breaker.record_failure()
+                    else:
+                        self._circuit_breaker.record_neutral()
                     raise
                 if attempt_number >= max_attempts:
                     self._circuit_breaker.record_failure()
@@ -889,7 +904,11 @@ class ModelProvider(ABC):
                         exc,
                         delay,
                     )
-                    await asyncio.sleep(delay)
+                    try:
+                        await asyncio.sleep(delay)
+                    except asyncio.CancelledError:
+                        self._circuit_breaker.record_neutral()
+                        raise
                 else:
                     logger.warning(
                         "%s retryable error (attempt %s/%s): %s. Retrying...",

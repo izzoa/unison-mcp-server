@@ -409,3 +409,34 @@ class TestHealthStatus:
         cb.allow_request()
         status = cb.health_status()
         assert status["state"] == "half_open"
+
+
+@pytest.mark.parametrize("name", ["anthropic", "gemini", "openai"])
+def test_a_streamed_trial_request_with_an_unrelated_error_frees_the_slot(monkeypatch, name):
+    """A 4xx such as "context too long" must not block the next request to a provider that works again."""
+    from unittest.mock import MagicMock
+
+    from providers.anthropic import AnthropicModelProvider
+    from providers.gemini import GeminiModelProvider
+    from providers.openai import OpenAIModelProvider
+
+    kind, model = {
+        "anthropic": (AnthropicModelProvider, "claude-fable-5"),
+        "gemini": (GeminiModelProvider, "gemini-2.5-flash"),
+        "openai": (OpenAIModelProvider, "gpt-5-mini"),
+    }[name]
+    provider = kind(api_key="test")
+    refused = Exception("Error code: 400 - context too long")
+    refused.status_code = 400
+    client = MagicMock()
+    client.messages.stream.side_effect = refused
+    client.models.generate_content_stream.side_effect = refused
+    client.chat.completions.create.side_effect = refused
+    monkeypatch.setattr(kind, "client", client)
+    provider._circuit_breaker = CircuitBreaker(failure_threshold=1, reset_timeout_seconds=60)
+    provider._circuit_breaker.record_failure()
+    provider._circuit_breaker._opened_at -= 100
+
+    for _ in range(2):  # the second one would be refused with ProviderUnavailable
+        with pytest.raises(RuntimeError, match="context too long"):
+            list(provider.generate_content_stream("hello", model))

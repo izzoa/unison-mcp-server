@@ -7,6 +7,8 @@ for file access control.
 
 from pathlib import Path
 
+from utils.subscription_auth.store import is_auth_path
+
 # Dangerous system paths - block these AND all their subdirectories
 # These are system directories where user code should never reside
 #
@@ -144,6 +146,10 @@ def is_dangerous_path(path: Path) -> bool:
 
         # Check 1: Root directory (filesystem root)
         if resolved.parent == resolved:
+            return True
+
+        # A saved plan sign-in: its tokens must never reach a prompt
+        if is_auth_path(resolved):
             return True
 
         # Check 2: System paths - block exact match AND all subdirectories

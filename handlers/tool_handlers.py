@@ -31,6 +31,7 @@ from mcp.types.version import MODERN_PROTOCOL_VERSIONS
 
 from clink.workdir import parse_roots_mode
 from config import DEFAULT_MODEL
+from providers.shared.plan_names import PLAN_PREFIXES, reserved_provider
 from tools.models import ToolOutput
 from tools.shared.batch_support import BatchResumableToolMixin, execution_mode_rejection, is_batch_control_call
 from tools.shared.exceptions import ToolExecutionError
@@ -356,7 +357,9 @@ def build_handlers(tool_registry):
             # CLinkTool._execute_blocking).
             passed_file_paths = list(arguments.get("absolute_file_paths") or []) if name == "clink" else None
 
-            arguments = await reconstruct_thread_context(arguments, tool_registry)
+            arguments = await reconstruct_thread_context(
+                arguments, tool_registry, called_tool=tool_registry.get_tool_instance(name)
+            )
             if passed_file_paths is not None:
                 arguments["_passed_file_paths"] = passed_file_paths
             logger.debug(
@@ -426,7 +429,10 @@ def build_handlers(tool_registry):
             # Handle auto mode at MCP boundary
             if model_name.lower() == "auto":
                 tool_category = tool.get_model_category()
-                resolved_model = registry.get_preferred_fallback_model(tool_category)
+                if arguments.get("execution_mode") == "batch":
+                    resolved_model = registry.get_preferred_fallback_model(tool_category, for_batch=True)
+                else:
+                    resolved_model = registry.get_preferred_fallback_model(tool_category)
                 logger.info(
                     "Auto mode resolved to %s for %s (category: %s)",
                     resolved_model,
@@ -439,16 +445,18 @@ def build_handlers(tool_registry):
             # Validate model availability at MCP boundary
             provider = registry.get_provider_for_model(model_name)
             if not provider:
-                available_models = list(registry.get_available_models(respect_restrictions=True).keys())
-                tool_category = tool.get_model_category()
-                suggested_model = registry.get_preferred_fallback_model(tool_category)
+                error_message = registry.explain_unavailable(model_name)
+                if not error_message:
+                    available_models = list(registry.get_available_models(respect_restrictions=True).keys())
+                    tool_category = tool.get_model_category()
+                    suggested_model = registry.get_preferred_fallback_model(tool_category)
 
-                error_message = (
-                    f"Model '{model_name}' is not available with current API keys. "
-                    f"Available models: {', '.join(available_models)}. "
-                    f"Suggested model for {name}: '{suggested_model}' "
-                    f"(category: {tool_category.value})"
-                )
+                    error_message = (
+                        f"Model '{model_name}' is not available with current API keys. "
+                        f"Available models: {', '.join(available_models)}. "
+                        f"Suggested model for {name}: '{suggested_model}' "
+                        f"(category: {tool_category.value})"
+                    )
                 error_output = ToolOutput(
                     status="error",
                     content=error_message,
@@ -459,6 +467,15 @@ def build_handlers(tool_registry):
 
             # Create model context and typed execution context
             model_context = ModelContext(model_name)
+            if (
+                arguments.get("execution_mode") == "batch"
+                and provider.get_provider_type() in PLAN_PREFIXES
+                and reserved_provider(model_name) is None
+            ):
+                # A batch passes a preferred plan over, so the plan's limits do not apply to it.
+                batch_provider = registry.get_provider_for_model(model_name, require_batch=True)
+                if batch_provider and batch_provider.validate_model_name(model_name):
+                    model_context = ModelContext(model_name, provider=batch_provider)
             import dataclasses
 
             from utils.tool_execution_context import ToolExecutionContext
@@ -494,7 +511,7 @@ def build_handlers(tool_registry):
             argument_files = arguments.get("absolute_file_paths")
             if argument_files:
                 logger.debug("Checking file sizes for %d files with model %s", len(argument_files), model_name)
-                file_size_check = check_total_file_size(argument_files, model_name)
+                file_size_check = check_total_file_size(argument_files, model_name, model_context)
                 if file_size_check:
                     logger.warning("File size check failed for %s with model %s", name, model_name)
                     raise ToolExecutionError(ToolOutput(**file_size_check).model_dump_json())
@@ -615,7 +632,9 @@ def build_handlers(tool_registry):
     )
 
 
-async def reconstruct_thread_context(arguments: dict[str, Any], tool_registry: Any) -> dict[str, Any]:
+async def reconstruct_thread_context(
+    arguments: dict[str, Any], tool_registry: Any, called_tool: Any = None
+) -> dict[str, Any]:
     """
     Reconstruct conversation context for stateless-to-stateful thread continuation.
 
@@ -696,41 +715,44 @@ async def reconstruct_thread_context(arguments: dict[str, Any], tool_registry: A
 
     from utils.model_resolution import resolve_fallback_model
 
+    def _fallback_context(reason: str) -> ModelContext:
+        """The model used only to size the history. A called tool that needs no model works without one."""
+        try:
+            fallback_model = resolve_fallback_model(tool, reason)
+        except ValueError:
+            if called_tool is None or called_tool.requires_model():
+                raise
+            from providers.shared import ModelCapabilities, ProviderType
+
+            limits = ModelCapabilities(
+                provider=ProviderType.CUSTOM,
+                model_name="none",
+                friendly_name="none",
+                context_window=128_000,
+                max_output_tokens=32_000,
+            )
+            return ModelContext("none", capabilities=limits)
+        logger.debug("[CONVERSATION_DEBUG] Using '%s' for context reconstruction: %s", fallback_model, reason)
+        return ModelContext(fallback_model)
+
     if requires_model:
         if model_context is None:
             try:
                 model_context = ModelContext.from_arguments(arguments)
             except ValueError as exc:
-                fallback_model = resolve_fallback_model(tool, f"context reconstruction after error: {exc}")
-                logger.debug(
-                    "[CONVERSATION_DEBUG] Falling back to model '%s' for context reconstruction after error: %s",
-                    fallback_model,
-                    exc,
-                )
-                model_context = ModelContext(fallback_model)
+                model_context = _fallback_context(f"context reconstruction after error: {exc}")
 
         from providers.registry import get_default_registry
 
-        provider = get_default_registry().get_provider_for_model(model_context.model_name)
+        registry = get_default_registry()
+        provider = registry.get_provider_for_model(model_context.model_name)
         if provider is None:
-            fallback_model = resolve_fallback_model(
-                tool, f"model '{model_context.model_name}' is not available with current API keys"
+            model_context = _fallback_context(
+                registry.explain_unavailable(model_context.model_name)
+                or f"model '{model_context.model_name}' is not available with current API keys"
             )
-            logger.debug(
-                "[CONVERSATION_DEBUG] Model '%s' unavailable; swapping to '%s' for context reconstruction",
-                model_context.model_name,
-                fallback_model,
-            )
-            model_context = ModelContext(fallback_model)
-    else:
-        if model_context is None:
-            fallback_model = resolve_fallback_model(tool, "no available models detected for context reconstruction")
-            logger.debug(
-                "[CONVERSATION_DEBUG] Using fallback model '%s' for context reconstruction "
-                "of tool without model requirement",
-                fallback_model,
-            )
-            model_context = ModelContext(fallback_model)
+    elif model_context is None:
+        model_context = _fallback_context("no available models detected for context reconstruction")
 
     # Build conversation history with model-specific limits
     if logger.isEnabledFor(logging.DEBUG):

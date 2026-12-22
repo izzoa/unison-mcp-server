@@ -16,6 +16,7 @@ Key features:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import json
 import logging
@@ -32,7 +33,10 @@ if TYPE_CHECKING:
 from mcp.types import TextContent
 
 from config import TEMPERATURE_ANALYTICAL
+from providers import claude_cli
+from providers.registry import get_default_registry
 from providers.shared.batch import BatchRequest
+from providers.shared.plan_names import prefer_subscriptions, reserved_provider
 from systemprompts import CONSENSUS_PROMPT
 from tools.shared.base_models import ConsolidatedFindings, WorkflowRequest
 from tools.shared.batch_support import (
@@ -65,7 +69,7 @@ from utils.consensus_batch import (
     unanswered_indexes,
 )
 from utils.conversation_memory import MAX_CONVERSATION_TURNS, add_turn, create_thread, get_thread
-from utils.model_resolution import resolution_metadata, trim_model_identifier
+from utils.model_resolution import answer_metadata, trim_model_identifier
 
 from .workflow.base import WorkflowTool
 
@@ -810,6 +814,7 @@ of the evidence, even when it strongly points in one direction.""",
         )
 
         summaries, total, restricted = self._get_ranked_model_summaries()
+        plan_note = self._model_schema_builder._plan_models_note(summaries)
         remainder = max(0, total - len(summaries))
         if summaries:
             label = "Allowed models" if restricted else "Top models"
@@ -819,7 +824,7 @@ of the evidence, even when it strongly points in one direction.""",
             else:
                 top_line = f"{label}: {top_line}."
             model_description = f"{model_description} {top_line}"
-        else:
+        elif not plan_note:
             model_description = (
                 f"{model_description} No models detected—configure provider credentials or use the `listmodels` tool "
                 "to inspect availability."
@@ -828,6 +833,8 @@ of the evidence, even when it strongly points in one direction.""",
         restriction_note = self._get_restriction_note()
         if restriction_note and (remainder > 0 or not summaries):
             model_description = f"{model_description} {restriction_note}."
+        if plan_note:
+            model_description = f"{model_description} {plan_note}"
 
         existing_models_desc = consensus_field_overrides["models"]["description"]
         consensus_field_overrides["models"]["description"] = f"{existing_models_desc} {model_description}"
@@ -1135,12 +1142,17 @@ of the evidence, even when it strongly points in one direction.""",
         """
         per_model_timeout = 120.0
 
+        # Only a few Claude Code programs run at once. Waiting for one must not use up a model's own time.
+        def turn_for(config: dict) -> Any:
+            return claude_cli.turn() if self._runs_in_claude_code(config.get("model")) else contextlib.nullcontext()
+
         async def _consult_with_timeout(config: dict) -> dict:
             try:
-                return await asyncio.wait_for(
-                    self._consult_model(config, request),
-                    timeout=per_model_timeout,
-                )
+                async with turn_for(config):
+                    return await asyncio.wait_for(
+                        self._consult_model(config, request),
+                        timeout=per_model_timeout,
+                    )
             except asyncio.TimeoutError:
                 model_name = config.get("model", "unknown")
                 logger.warning("Model %s timed out after %ss", model_name, per_model_timeout)
@@ -1170,6 +1182,14 @@ of the evidence, even when it strongly points in one direction.""",
             else:
                 responses.append(result)
         return responses
+
+    @staticmethod
+    def _runs_in_claude_code(model_name: str | None) -> bool:
+        name = trim_model_identifier(model_name)
+        if not name or not (reserved_provider(name) or prefer_subscriptions()):
+            return False
+        provider = get_default_registry().get_provider_for_model(name)
+        return isinstance(provider, claude_cli.ClaudeCLIModelProvider)
 
     async def _consult_model(self, model_config: dict, request) -> dict:
         """Consult a single model and return its response."""
@@ -1235,7 +1255,7 @@ of the evidence, even when it strongly points in one direction.""",
                 "metadata": {
                     "provider": provider.get_provider_type().value,
                     "model_name": model_name,
-                    **resolution_metadata(model_name, getattr(response, "model_name", None)),
+                    **answer_metadata(model_name, response),
                 },
             }
 

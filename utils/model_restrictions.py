@@ -13,6 +13,8 @@ Environment Variables:
 - XAI_ALLOWED_MODELS: Comma-separated list of allowed X.AI GROK models
 - OPENROUTER_ALLOWED_MODELS: Comma-separated list of allowed OpenRouter models
 - DIAL_ALLOWED_MODELS: Comma-separated list of allowed DIAL models
+- CHATGPT_ALLOWED_MODELS: Comma-separated list of allowed ChatGPT plan models, with or without ``chatgpt/``
+- CLAUDE_CLI_ALLOWED_MODELS: Comma-separated list of allowed Claude plan models, with or without ``claude-cli/``
 
 Example:
     OPENAI_ALLOWED_MODELS=o3-mini,o4-mini
@@ -25,6 +27,7 @@ import logging
 from collections import defaultdict
 
 from providers.shared import ProviderType
+from providers.shared.plan_names import PLAN_PREFIXES
 from utils.env import get_env
 
 logger = logging.getLogger(__name__)
@@ -62,6 +65,8 @@ class ModelRestrictionService:
         ProviderType.DIAL: "DIAL_ALLOWED_MODELS",
         ProviderType.CUSTOM: "CUSTOM_ALLOWED_MODELS",
         ProviderType.AZURE: "AZURE_OPENAI_ALLOWED_MODELS",
+        ProviderType.CHATGPT: "CHATGPT_ALLOWED_MODELS",
+        ProviderType.CLAUDE_CLI: "CLAUDE_CLI_ALLOWED_MODELS",
     }
 
     def __init__(self):
@@ -82,10 +87,11 @@ class ModelRestrictionService:
 
             # Parse comma-separated list
             models = set()
+            prefix = PLAN_PREFIXES.get(provider_type, "")
             for model in env_value.split(","):
                 cleaned = model.strip().lower()
                 if cleaned:
-                    models.add(cleaned)
+                    models.add(cleaned if cleaned.startswith(prefix) else f"{prefix}{cleaned}")
 
             if models:
                 self.restrictions[provider_type] = models

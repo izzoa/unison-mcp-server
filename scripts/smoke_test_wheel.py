@@ -105,7 +105,17 @@ def main() -> int:
         sys.stderr.write(f"SMOKE TEST FAILED: initialize returned JSON-RPC error: {response['error']!r}\n")
         return 8
 
-    sys.stdout.write("SMOKE TEST PASSED: initialize handshake completed successfully.\n")
+    # The auth commands run without the server, so a module missing from the wheel would only show here.
+    status = subprocess.run(
+        [args.entry_point, "auth", "status"], capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False
+    )
+    if status.returncode != 0 or "ChatGPT:" not in status.stdout:
+        sys.stderr.write(
+            f"SMOKE TEST FAILED: 'auth status' exited with {status.returncode}.\n{status.stderr[-4000:]}\n"
+        )
+        return 9
+
+    sys.stdout.write("SMOKE TEST PASSED: initialize handshake and 'auth status' completed successfully.\n")
     return 0
 
 

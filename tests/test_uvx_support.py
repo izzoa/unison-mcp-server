@@ -140,7 +140,7 @@ class TestUvxProjectConfiguration:
         # Script entry point for uvx
         assert "scripts" in project
         assert "unison-mcp-server" in project["scripts"]
-        assert project["scripts"]["unison-mcp-server"] == "server:run"
+        assert project["scripts"]["unison-mcp-server"] == "auth_cli:main"
 
     def test_pyproject_dependencies_match_requirements(self):
         """Test that pyproject.toml dependencies align with requirements.txt."""

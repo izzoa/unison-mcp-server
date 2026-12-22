@@ -3,7 +3,7 @@ List Models Tool - Display all available models organized by provider
 
 This tool provides a comprehensive view of all AI models available in the system,
 organized by their provider (Gemini, OpenAI, Anthropic, Azure, X.AI, DIAL,
-OpenRouter, Custom). It shows which providers are configured and what models
+OpenRouter, Custom, ChatGPT plan). It shows which providers are configured and what models
 can be used.
 """
 
@@ -14,6 +14,7 @@ from mcp.types import TextContent
 
 from providers.registries.custom import CustomEndpointModelRegistry
 from providers.registries.openrouter import OpenRouterModelRegistry
+from providers.shared.plan_names import PLAN_PREFIXES, prefer_subscriptions
 from tools.models import ToolModelCategory, ToolOutput
 from tools.shared.base_models import ToolRequest
 from tools.shared.base_tool import BaseTool
@@ -40,6 +41,27 @@ def _batch_alias_note(provider: Any, config: Any) -> str | None:
     if not isinstance(slug, str) or not slug:
         return None
     return f"batch: {', '.join(rule.aliases)} \u2192 {slug}"
+
+
+def _plan_section(provider: Any) -> list[str]:
+    """One plan provider: its state, the command that makes it available, and the models it serves."""
+
+    problem = provider.availability_problem()
+    lines = [f"## {provider.FRIENDLY_NAME} {'❌' if problem else '✅'}"]
+    if problem:
+        return [*lines, f"**Status**: Not available. {problem}", ""]
+    lines += [f"**Status**: {provider.PLAN_SUMMARY}", "**Paid by**: your own account, not an API key", "\n**Models**:"]
+    allowed = provider.list_models(include_aliases=False)
+    for name, capabilities in provider.get_capabilities_by_rank():
+        if name in allowed:
+            lines.append(f"- `{name}` - {(capabilities.context_window or 0) // 1000}K context")
+            lines.append(f"  - {capabilities.description}")
+            if capabilities.aliases:
+                ordinary = ", ".join(f"`{alias}`" for alias in capabilities.aliases)
+                lines.append(f"  - Also answers to {ordinary}, because UNISON_PREFER_SUBSCRIPTIONS is on")
+    if not allowed:
+        lines.append("*No models are currently allowed by restriction policy.*")
+    return [*lines, ""]
 
 
 class ListModelsTool(BaseTool):
@@ -180,6 +202,8 @@ class ListModelsTool(BaseTool):
 
                 if has_restrictions:
                     restricted_names = sorted(set(restricted_models_by_provider.get(provider_type, [])))
+                    if prefer_subscriptions():  # a preferred plan took some of these names in the merged listing
+                        restricted_names = sorted({*restricted_names, *provider.list_models(include_aliases=False)})
 
                     if restricted_names:
                         output_lines.append("\n**Models (policy restricted)**:")
@@ -407,6 +431,11 @@ class ListModelsTool(BaseTool):
 
         output_lines.append("")
 
+        plan_providers = [get_default_registry().get_provider(provider_type) for provider_type in PLAN_PREFIXES]
+        plan_providers = [provider for provider in plan_providers if provider is not None]
+        for provider in plan_providers:
+            output_lines.extend(_plan_section(provider))
+
         # Add summary
         output_lines.append("## Summary")
 
@@ -422,6 +451,7 @@ class ListModelsTool(BaseTool):
             configured_count += 1
         if custom_url:
             configured_count += 1
+        configured_count += sum(1 for provider in plan_providers if provider.availability_problem() is None)
 
         output_lines.append(f"**Configured Providers**: {configured_count}")
 

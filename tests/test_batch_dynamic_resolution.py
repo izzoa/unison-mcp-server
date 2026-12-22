@@ -163,8 +163,14 @@ class TestCommittedCatalogData:
         assert load_snapshot(wrong) is None
 
     def test_snapshot_ships_in_the_package_data(self):
-        text = (REPO / "pyproject.toml").read_text()
-        assert "conf/*.json" in text and "conf/openrouter_batch_catalog.json" in text
+        tomllib = pytest.importorskip("tomllib")  # Python 3.11 and later
+        settings = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["setuptools"]
+        assert "conf/openrouter_batch_catalog.json" in settings["data-files"]["conf"]
+        # Patterns count from the folder of their package. Without these files an installed server does not start.
+        for package, wanted in {"conf": "**/*.json", "systemprompts": "**/*.txt"}.items():
+            folder = REPO / package
+            shipped = {path for pattern in settings["package-data"][package] for path in folder.glob(pattern)}
+            assert shipped == set(folder.glob(wanted)) != set()
 
 
 # ----------------------------------------------------------------------

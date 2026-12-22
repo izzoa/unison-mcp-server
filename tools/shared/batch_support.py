@@ -347,6 +347,12 @@ def select_batch_provider(model_name: str, registry: Any) -> ModelProvider:
     provider: ModelProvider | None = registry.get_provider_for_model(model, require_batch=True)
     if provider is not None:
         return provider
+    available = registry.get_provider_for_model(model) is not None
+    if not available:
+        plan_name = getattr(registry, "explain_unavailable", None)
+        explanation = plan_name(model) if callable(plan_name) else None
+        if isinstance(explanation, str) and explanation:
+            raise BatchRequestRejected(explanation, code="model_unavailable")
     # A provider that deliberately refuses the model (a variant, a family with no batch member) says why; that
     # beats a generic message, and it holds even when the unresolved name itself looks unavailable (a family
     # alias whose pinned model the restriction policy forbids).
@@ -354,7 +360,7 @@ def select_batch_provider(model_name: str, registry: Any) -> ModelProvider:
     reason = explain(model) if callable(explain) else None
     if isinstance(reason, str) and reason:
         raise BatchRequestRejected(reason, code="batch_unsupported_model")
-    if registry.get_provider_for_model(model) is None:
+    if not available:
         raise BatchRequestRejected(
             f"Model '{model}' is not available with the current API keys, so it cannot be batched. "
             "Use the listmodels tool to see what is available.",

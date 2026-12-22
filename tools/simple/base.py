@@ -12,7 +12,6 @@ and inherit all the conversation, file processing, and model handling
 capabilities from BaseTool.
 """
 
-import asyncio
 from abc import abstractmethod
 from typing import Any
 
@@ -20,8 +19,8 @@ from tools.shared.base_models import ToolRequest
 from tools.shared.base_tool import BaseTool
 from tools.shared.exceptions import ToolExecutionError
 from tools.shared.schema_builders import SchemaBuilder
-from utils.model_resolution import resolution_metadata
-from utils.observability import instrument_generate as _instrument_generate
+from utils.model_resolution import answer_metadata
+from utils.observability import generate_without_blocking
 
 
 class SimpleTool(BaseTool):
@@ -464,15 +463,10 @@ class SimpleTool(BaseTool):
             supports_thinking = capabilities.supports_extended_thinking
 
             # Generate content with provider abstraction
-            # Offload the blocking provider HTTP call (plus its time.sleep retry
-            # backoff) to a worker thread so the event loop is not frozen for
-            # every concurrent request. to_thread(generate_content) is used rather
-            # than async_generate_content so callers/tests that stub the sync
-            # method continue to work.
-            model_response = await asyncio.to_thread(
-                _instrument_generate(provider),
+            model_response = await generate_without_blocking(
+                provider,
                 prompt=prompt,
-                model_name=self._current_model_name,
+                model_name=model_name,
                 system_prompt=system_prompt,
                 temperature=temperature,
                 thinking_mode=thinking_mode if supports_thinking else None,
@@ -488,7 +482,7 @@ class SimpleTool(BaseTool):
                 # Create model info for conversation tracking
                 model_info = {
                     "provider": provider,
-                    "model_name": self._current_model_name,
+                    "model_name": model_name,
                     "model_response": model_response,
                 }
 
@@ -527,10 +521,10 @@ class SimpleTool(BaseTool):
                         retry_prompt = f"{original_prompt}\n\nIMPORTANT: Please provide a substantive response. If you cannot respond to the above request, please explain why and suggest alternatives."
 
                         try:
-                            retry_response = await asyncio.to_thread(
-                                _instrument_generate(provider),
+                            retry_response = await generate_without_blocking(
+                                provider,
                                 prompt=retry_prompt,
-                                model_name=self._current_model_name,
+                                model_name=model_name,
                                 system_prompt=system_prompt,
                                 temperature=temperature,
                                 thinking_mode=thinking_mode if supports_thinking else None,
@@ -545,7 +539,7 @@ class SimpleTool(BaseTool):
                                 # Update model info for the successful retry
                                 model_info = {
                                     "provider": provider,
-                                    "model_name": self._current_model_name,
+                                    "model_name": model_name,
                                     "model_response": retry_response,
                                 }
 
@@ -667,11 +661,10 @@ class SimpleTool(BaseTool):
 
     @staticmethod
     def _model_resolution_metadata(model_info: dict | None) -> dict[str, str]:
-        """Name the requested and resolved model when alias resolution made them differ."""
+        """Name the requested and resolved model when they differ, and the account that paid when it was a plan."""
         if not model_info:
             return {}
-        model_response = model_info.get("model_response")
-        return resolution_metadata(model_info.get("model_name"), getattr(model_response, "model_name", None))
+        return answer_metadata(model_info.get("model_name"), model_info.get("model_response"))
 
     def _create_continuation_offer(self, request, model_info: dict | None = None):
         """Create continuation offer following old base.py pattern"""

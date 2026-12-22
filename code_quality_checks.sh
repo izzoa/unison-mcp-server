@@ -118,7 +118,10 @@ if [[ -n "$MYPY" ]]; then
         clink/agents/amp.py clink/parsers/amp.py \
         clink/agents/copilot.py clink/parsers/copilot.py \
         utils/observability.py utils/json_log_formatter.py utils/mcp_context.py \
-        clink/workdir.py utils/launch_info.py
+        clink/workdir.py utils/launch_info.py \
+        utils/subscription_auth/store.py utils/subscription_auth/session.py utils/subscription_auth/chatgpt.py utils/subscription_auth/claude.py auth_cli.py \
+        providers/shared/plan_names.py \
+        providers/chatgpt.py providers/claude_cli.py providers/registries/chatgpt.py providers/registries/claude_cli.py providers/shared/responses_format.py
     echo "✅ Step 1b Complete: Type checking passed!"
 fi
 echo ""
