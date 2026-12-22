@@ -25,6 +25,7 @@ The tool returns markdown. For each provider it shows:
 
 **Provider Status:**
 - `Configured and available`, or `Not configured (set <ENV_KEY>)`; API keys are never revealed
+- Your ChatGPT and Claude plans have their own sections, with the command that makes each one available
 - Providers appear in a fixed order; there is no priority ranking in the output
 
 **Models:**
@@ -83,6 +84,10 @@ The available models depend on your configuration:
 - `ANTHROPIC_API_KEY` - Enables native Claude models (Fable, Opus, Sonnet, Haiku)
 - `OPENROUTER_API_KEY` - Enables access to multiple providers through OpenRouter
 - `CUSTOM_API_URL` - Enables local/custom models (Ollama, vLLM, etc.)
+
+**No API key:**
+- [Your ChatGPT plan](../subscriptions.md) - Enables `chatgpt/<model>` after you sign in (experimental)
+- [Your Claude plan](../subscriptions.md#claude-plan) - Enables `claude-cli/<model>` after you accept the warning (at your own risk)
 
 **Model Restrictions:**
 If you've set model usage restrictions via environment variables, a restricted provider lists only its allowed models under "Models (policy restricted)" (or says that none are allowed), and OpenRouter adds an allow-list note. The output does not list restricted models or explain how to change a policy; see the configuration guide for the `*_ALLOWED_MODELS` variables.

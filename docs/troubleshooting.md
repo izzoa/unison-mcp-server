@@ -40,6 +40,14 @@ cat .env
 # OPENAI_API_KEY=your-key-here
 ```
 
+If you use a ChatGPT or Claude plan instead of a key, check it from the cloned folder:
+
+```bash
+.unison_venv/bin/python server.py auth status
+```
+
+Messages about plans are explained in the [plan guide](subscriptions.md#if-something-does-not-work).
+
 If you need to update your API keys, edit the `.env` file and then restart Claude for changes to take effect.
 
 ### 4. Check Server Logs

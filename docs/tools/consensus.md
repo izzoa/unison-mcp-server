@@ -63,7 +63,7 @@ Get a consensus from gemini supporting the idea for implementing X, grok opposin
 - **Ethical guardrails**: Models will refuse to support truly bad ideas regardless of assigned stance
 - **Unknown stance handling**: An unrecognised stance runs with the neutral prompt (no warning is emitted)
 - **Natural language support**: Say "supportive", "critical", "oppose" or "favor"; the calling agent maps these onto `for`/`against`/`neutral`
-- **Concurrent consultation**: Every model is consulted in parallel inside one call (per-model 120s timeout; one model's failure or timeout does not cancel the others), so wall-clock time is roughly the slowest model, not the sum. Batch mode runs one provider batch per distinct model plus the synchronous entries concurrently
+- **Concurrent consultation**: Every model is consulted in parallel inside one call (per-model 120s timeout; one model's failure or timeout does not cancel the others), so wall-clock time is roughly the slowest model, not the sum. [Claude plan](../subscriptions.md#claude-plan) models are the exception: two run at a time by default (`CLAUDE_CLI_MAX_PROCESSES`), and the 120s start when a model's turn comes. Batch mode runs one provider batch per distinct model plus the synchronous entries concurrently
 - **File context support**: Include relevant files for informed decision-making
 - **Image support**: Analyze architectural diagrams, UI mockups, or design documents
 - **Conversation continuation**: Build on previous consensus analysis with additional rounds

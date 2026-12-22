@@ -11,7 +11,7 @@ This guide walks you through setting up the Unison MCP Server from scratch, incl
 
 ## Step 1: Get API Keys
 
-You need at least one API key. Choose based on your needs:
+You need at least one API key, a local model, or your own ChatGPT or Claude plan. Choose based on your needs:
 
 ### Option A: OpenRouter (Recommended for beginners)
 **One API for multiple models**
@@ -63,6 +63,14 @@ ollama pull llama3.2
 - **Text Generation WebUI**: Popular local interface
 
 👉 **[Complete custom model setup guide](custom_models.md)**
+
+### Option D: Your own plan instead of a key
+
+- **ChatGPT plan** (experimental): install Unison first, then [sign in](subscriptions.md#sign-in-with-chatgpt).
+- **Claude plan** (at your own risk): not an Anthropic-approved integration, and it can put your Claude account at risk.
+  Read the [warning](subscriptions.md#read-this-before-you-turn-it-on) first.
+
+Neither works in Docker.
 
 ## Step 2: Installation
 
@@ -277,6 +285,8 @@ cd unison-mcp-server
 
 ## Step 3: Configure API Keys
 
+If you use only your [ChatGPT or Claude plan](subscriptions.md), skip this step and follow that guide.
+
 ### For uvx installation:
 Add your API keys directly to the MCP configuration shown above.
 
@@ -287,9 +297,9 @@ Edit the `.env` file:
 nano .env
 ```
 
-Add your API keys (at least one required):
+Add your API keys (at least one, unless you use a plan):
 ```env
-# Choose your providers (at least one required)
+# Choose your providers
 GEMINI_API_KEY=your-gemini-api-key-here      # For Gemini models  
 OPENAI_API_KEY=your-openai-api-key-here      # For GPT-5.2, GPT-5.1-Codex, O3
 ANTHROPIC_API_KEY=your-anthropic-api-key-here  # For native Claude (Fable, Opus, Sonnet, Haiku)

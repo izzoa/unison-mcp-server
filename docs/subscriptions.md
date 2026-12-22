@@ -147,10 +147,10 @@ sign-in command. With an installed package or uvx, set the same value in the MCP
 UNISON_AUTH_DIR=/full/path unison-mcp-server auth login chatgpt
 ```
 
-The tokens are not encrypted, so do not put this folder
-in a backup or repository that other people can read. Unison's own file tools refuse to read this folder.
-A program that `clink` starts reads files by itself, so this does not cover it. If the
-permissions of a file are loosened on macOS or Linux, Unison refuses to read it and prints the command that repairs it.
+The tokens are not encrypted, so do not put this folder in a backup or repository that other people can read. Unison's
+own file tools refuse to read this folder. A program that `clink` starts reads files by itself, so this does not cover
+it. If the permissions of a file are loosened on macOS or Linux, Unison refuses to read it and prints the command that
+repairs it.
 
 ## Claude plan
 
@@ -301,10 +301,13 @@ organization and plan name. Unison uses only the type of login and the plan name
   and attached files and images. Your agreement with Anthropic and your Claude settings apply.
 - To the Unison project or anyone else: nothing.
 
-**How long it is kept:** until you sign out. `auth disable claude` deletes the record of the accepted warning. `auth logout chatgpt` deletes the tokens and the model list. It keeps your
-email address, account identifier, registration and granted permissions, so that the next sign-in uses the same
-registration. `auth logout chatgpt --forget` deletes those too. The random identifier of this computer stays in
-`host.json`; you can delete that file yourself.
+**How long it is kept:** until you sign out.
+
+- `auth logout chatgpt` deletes the tokens and the model list. It keeps your email address, account identifier,
+  registration and granted permissions, so that the next sign-in uses the same registration.
+- `auth logout chatgpt --forget` deletes those too. The random identifier of this computer stays in `host.json`; you can
+  delete that file yourself.
+- `auth disable claude` deletes the record of the accepted warning.
 
 **Your prompts in Unison:** Unison keeps recent conversations so that tools can continue them, whichever model you use.
 See [Configuration](configuration.md).

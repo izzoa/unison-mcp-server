@@ -145,6 +145,11 @@ from a registry or remote API. `ModelProvider.count_tokens()` uses a simple
 only when you can call the provider's real tokenizer (for example, the
 OpenAI-compatible base class integrates `tiktoken`).
 
+Tools run `generate_content()` in a thread, so cancelling a tool does not stop
+the request. If your provider has an `async_generate_content()` that does its own
+waiting, set `NATIVE_ASYNC = True` on the class: tools then await it, and
+cancelling a tool cancels the request.
+
 #### Option B: OpenAI-Compatible Provider (Simplified)
 
 For OpenAI-compatible APIs:

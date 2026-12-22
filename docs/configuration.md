@@ -15,7 +15,9 @@ OPENAI_API_KEY=your-openai-key
 
 ## Complete Configuration Reference
 
-### API Keys (At least one required)
+### API Keys
+
+You need at least one of the options below. Options 4 and 5 use your own plan and need no key.
 
 **Important:** Use EITHER OpenRouter OR native APIs, not both! Having both creates ambiguity about which provider serves each model.
 

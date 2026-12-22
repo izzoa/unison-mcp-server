@@ -9,7 +9,7 @@ This guide explains how to configure Unison MCP Server to work with [Gemini CLI]
 
 - Unison MCP Server installed and configured
 - Gemini CLI installed
-- At least one API key configured in your `.env` file
+- At least one API key configured in your `.env` file, or a connected [ChatGPT or Claude plan](subscriptions.md)
 
 ## Configuration
 

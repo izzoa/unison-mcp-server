@@ -306,7 +306,7 @@ Unison inherits the entire PAL feature set. Every row below is an addition or ha
 
 **Prerequisites:** Python 3.10+, Git, [uv installed](https://docs.astral.sh/uv/getting-started/installation/)
 
-**1. Get API Keys** (choose one or more):
+**1. Get API Keys** (choose one or more, or use a plan instead):
 - **[OpenRouter](https://openrouter.ai/)** - Access multiple models with one API
 - **[Gemini](https://makersuite.google.com/app/apikey)** - Google's latest models
 - **[OpenAI](https://platform.openai.com/api-keys)** - O3, GPT-5 series
@@ -315,7 +315,7 @@ Unison inherits the entire PAL feature set. Every row below is an addition or ha
 - **[X.AI](https://console.x.ai/)** - Grok models
 - **[DIAL](https://dialx.ai/)** - Vendor-agnostic model access
 - **[Ollama](https://ollama.ai/)** - Local models (free)
-- **[Your ChatGPT plan](docs/subscriptions.md)** (experimental) - GPT models without a key: install first, then sign in
+- **[Your ChatGPT plan](docs/subscriptions.md)** (experimental) - GPT models without a key: install first, then sign in (step 3)
 - **[Your Claude plan](docs/subscriptions.md#claude-plan)** (at your own risk) - Not approved by Anthropic and can put your account at risk: read the warning first
 
 **2. Install** (choose one):
@@ -369,7 +369,23 @@ Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
 }
 ```
 
-**3. Start Using!**
+**3. Sign in with your ChatGPT plan** (optional, experimental)
+
+In the cloned folder:
+
+```bash
+.unison_venv/bin/python server.py auth login chatgpt
+```
+
+On Windows, run `.unison_venv\Scripts\python.exe server.py auth login chatgpt`. With uvx:
+
+```bash
+uvx --from git+https://github.com/izzoa/unison-mcp-server.git unison-mcp-server auth login chatgpt
+```
+
+Then restart your coding tool and name a plan model, for example `chatgpt/gpt-6-luna`. The [plan guide](docs/subscriptions.md) covers who pays, privacy and signing out, and the Claude plan, whose [warning](docs/subscriptions.md#read-this-before-you-turn-it-on) you need to read first.
+
+**4. Start Using!**
 ```
 "Use unison to analyze this code for security issues with gemini pro"
 "Debug this error with o3 and then get flash to suggest optimizations"

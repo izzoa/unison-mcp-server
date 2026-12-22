@@ -260,7 +260,8 @@ async def test_a_cancelled_request_lets_the_program_finish_first(monkeypatch, tm
         group.start_soon(lambda: call(tool, **arguments))
         await until(lambda: len(program.prompts) == (2 if tool == "consensus" else 1))
         group.cancel_scope.cancel()
-    assert seen.exists()
+    # Before Python 3.12, asyncio.wait_for lets consensus return while the programs are still ending in the background
+    await until(seen.exists)
 
 
 async def test_a_time_limit_reaches_the_user(monkeypatch, tmp_path, program):  # noqa: F811

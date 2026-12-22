@@ -193,6 +193,7 @@ def test_the_claude_acceptance_holds_a_version_and_a_date_only():
 
 
 def test_commands_in_messages_match_the_installation(monkeypatch):
+    monkeypatch.setattr(sys, "prefix", "/home/me/project/.unison_venv")  # the tests themselves may run through uv
     monkeypatch.setattr(sys, "argv", ["/usr/local/bin/unison-mcp-server"])
     assert store.auth_command("status") == "unison-mcp-server auth status"
     monkeypatch.setattr(sys, "argv", ["server.py"])
