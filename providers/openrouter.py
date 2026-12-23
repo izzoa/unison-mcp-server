@@ -24,6 +24,7 @@ from .openrouter_batch_wire import (
     serialize_envelope,
     strip_batch_suffix,
 )
+from .registries.base import retired_model_message
 from .registries.openrouter import OpenRouterModelRegistry
 from .shared import (
     BatchListing,
@@ -178,6 +179,10 @@ class OpenRouterProvider(OpenAICompatibleProvider):
 
         base_identifier, separator, _variant = canonical_name.partition(":")
 
+        # Without this a retired slug would pass as an unknown one below and fail only at OpenRouter.
+        if self.explain_retired(canonical_name):
+            return None
+
         # The catalog lists a handful of models and none of their provider-published variants
         # (``:batch``, ``:free``, ``:online`` ...). A variant the catalog does not list inherits
         # its base model's capabilities rather than the generic defaults, which would understate
@@ -232,6 +237,12 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         # The variant inherits what is published about its base (a colon identifier matches no LiteLLM key itself).
         base = apply_published_limits(ProviderType.OPENROUTER, base.model_name, base)
         return dataclasses.replace(base, model_name=variant_identifier, aliases=[])
+
+    def explain_retired(self, model_name: str) -> str | None:
+        """Say that ``model_name``, or the model it is a variant of, is retired; ``None`` for every other name."""
+
+        retired = self._registry.get_retired(model_name.partition(":")[0]) if self._registry else None
+        return retired_model_message(model_name, retired) if retired else None
 
     # ------------------------------------------------------------------
     # Provider identity

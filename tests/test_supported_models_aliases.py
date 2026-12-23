@@ -53,31 +53,12 @@ class TestSupportedModelsAliases:
             assert isinstance(config.aliases, list), f"{model_name} aliases must be a list"
 
         # Test that well-known aliases resolve to valid models
-        well_known_aliases = [
-            "mini",
-            "o4mini",
-            "o3mini",
-            "o3pro",
-            "gpt4.1",
-            "gpt5.2",
-            "gpt5.1-codex",
-            "codex-mini",
-        ]
+        well_known_aliases = ["codex", "mini", "codex-mini", "nano", "gpt5.2", "gpt5pro"]
         for alias in well_known_aliases:
             assert is_valid_model(ProviderType.OPENAI, alias), f"Alias '{alias}' should resolve to a valid OpenAI model"
 
         # Test alias resolution returns valid models
-        alias_inputs = [
-            "mini",
-            "o3mini",
-            "o3pro",
-            "o4mini",
-            "gpt4.1",
-            "gpt5.2",
-            "gpt5.1",
-            "gpt5.1-codex",
-            "codex-mini",
-        ]
+        alias_inputs = ["codex", "mini", "codex-mini", "nano", "gpt5.2", "gpt5.1", "gpt5pro"]
         for alias in alias_inputs:
             resolved = provider._resolve_model_name(alias)
             assert provider.validate_model_name(
@@ -85,7 +66,7 @@ class TestSupportedModelsAliases:
             ), f"Alias '{alias}' resolved to '{resolved}' which is not a valid model"
 
         # Test case insensitive resolution
-        for alias in ["Mini", "O3MINI", "Gpt5.1"]:
+        for alias in ["Mini", "CODEX", "Gpt5.2"]:
             resolved = provider._resolve_model_name(alias)
             assert provider.validate_model_name(
                 resolved
@@ -101,12 +82,12 @@ class TestSupportedModelsAliases:
             assert isinstance(config.aliases, list), f"{model_name} aliases must be a list"
 
         # Test that well-known aliases resolve to valid models
-        well_known_aliases = ["grok", "grok4"]
+        well_known_aliases = ["grok", "grok4.7", "grok4.3"]
         for alias in well_known_aliases:
             assert is_valid_model(ProviderType.XAI, alias), f"Alias '{alias}' should resolve to a valid XAI model"
 
         # Test alias resolution returns valid models
-        alias_inputs = ["grok", "grok4", "grok-4.1-fast-reasoning", "grok-4.1-fast-reasoning-latest"]
+        alias_inputs = ["grok", "grok4.7", "grok4.3"]
         for alias in alias_inputs:
             resolved = provider._resolve_model_name(alias)
             assert provider.validate_model_name(
@@ -114,7 +95,7 @@ class TestSupportedModelsAliases:
             ), f"Alias '{alias}' resolved to '{resolved}' which is not a valid model"
 
         # Test case insensitive resolution
-        for alias in ["Grok", "GROK-4.1-FAST-REASONING"]:
+        for alias in ["Grok", "GROK-4.3"]:
             resolved = provider._resolve_model_name(alias)
             assert provider.validate_model_name(
                 resolved

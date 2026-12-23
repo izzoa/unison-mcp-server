@@ -8,7 +8,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mockups/hero-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/mockups/hero-light.svg">
-    <img alt="Unison hero: O3 debugs a race condition while Gemini Pro validates the fix, both sharing one continuation thread"
+    <img alt="Unison hero: GPT debugs a race condition while Gemini Pro validates the fix, both sharing one continuation thread"
          src="docs/assets/mockups/hero-dark.svg" width="820">
   </picture>
 
@@ -74,7 +74,7 @@ clink with codex codereviewer to audit auth module for security issues
 clink with opencode using anthropic/claude-sonnet-4-5 to refactor the payment flow
 
 # Consensus from different AI models → Implementation handoff with full context preservation between tools
-Use consensus with gpt-5 and gemini-pro to decide: dark mode or offline support next
+Use consensus with codex and gemini-pro to decide: dark mode or offline support next
 Continue with clink gemini - implement the recommended feature
 # Gemini receives full debate context and starts coding immediately
 ```
@@ -148,8 +148,8 @@ opencode auth list                        # check which providers are authentica
 |---|---|---|
 | `opencode` | `opencode models` (local) · [models.dev](https://models.dev) (catalog) | `provider/model` (e.g. `anthropic/claude-sonnet-4-5`, `openai/gpt-5`, `ollama/llama3.2`) |
 | `claude` | `claude --help` · [Claude Code docs](https://docs.claude.com/en/docs/claude-code) | aliases (`sonnet`, `opus`, `haiku`) or full IDs |
-| `gemini` | `gemini --help` · [Gemini CLI docs](https://github.com/google-gemini/gemini-cli) | model IDs (e.g. `gemini-2.5-pro`) |
-| `codex` | `codex --help` · [Codex CLI docs](https://github.com/openai/codex) | OpenAI model IDs (e.g. `o3-mini`) |
+| `gemini` | `gemini --help` · [Gemini CLI docs](https://github.com/google-gemini/gemini-cli) | model IDs (e.g. `gemini-3.1-pro-preview`) |
+| `codex` | `codex --help` · [Codex CLI docs](https://github.com/openai/codex) | OpenAI model IDs (e.g. `gpt-6.2-sol`) |
 | `aider` | `aider --help` · [Aider docs](https://aider.chat/docs) | provider-prefixed names (e.g. `gpt-4o-mini`, `claude-sonnet-4-5`) per Aider's `--model` flag |
 | `crush` | `crush models` (local) | `provider/model` (e.g. `anthropic/claude-sonnet-4-5`, `openai/gpt-4o`) — same shape as opencode |
 | `amp` | `amp --help` · [Amp owner's manual](https://ampcode.com/manual) | **Named modes only**: `deep`, `large`, `rush`, `smart` (mapped to `--mode`, not arbitrary model strings) |
@@ -196,24 +196,24 @@ Unison supports **conversation threading** so your CLI can **discuss ideas with 
 
 Your CLI always stays in control but gets perspectives from the best AI for each subtask. Context carries forward seamlessly across tools and models, enabling complex workflows like: code reviews with multiple models → automated planning → implementation → pre-commit validation.
 
-> **You're in control.** Your CLI of choice orchestrates the AI team, but you decide the workflow. Craft powerful prompts that bring in Gemini Pro, GPT 5, Flash, or local offline models exactly when needed.
+> **You're in control.** Your CLI of choice orchestrates the AI team, but you decide the workflow. Craft powerful prompts that bring in Gemini Pro, GPT, Flash, or local offline models exactly when needed.
 
 <details>
 <summary><b>Reasons to Use Unison MCP</b></summary>
 
 A typical workflow with Claude Code as an example:
 
-1. **Multi-Model Orchestration** - Claude coordinates with Gemini Pro, O3, GPT-5, and 50+ other models to get the best analysis for each task
+1. **Multi-Model Orchestration** - Claude coordinates with Gemini Pro, GPT, Grok, and 50+ other models to get the best analysis for each task
 
 2. **Context Revival Magic** - Even after Claude's context resets, continue conversations seamlessly by having other models "remind" Claude of the discussion
 
 3. **Guided Workflows** - Enforces systematic investigation phases that prevent rushed analysis and ensure thorough code examination
 
-4. **Extended Context Windows** - Break Claude's limits by delegating to Gemini (1M tokens) or O3 (200K tokens) for massive codebases
+4. **Extended Context Windows** - Break Claude's limits by delegating to Gemini (1M tokens) or GPT-6 (922K input tokens) for massive codebases
 
-5. **True Conversation Continuity** - Full context flows across tools and models - Gemini remembers what O3 said 10 steps ago
+5. **True Conversation Continuity** - Full context flows across tools and models - Gemini remembers what GPT said 10 steps ago
 
-6. **Model-Specific Strengths** - Extended thinking with Gemini Pro, blazing speed with Flash, strong reasoning with O3, privacy with local Ollama
+6. **Model-Specific Strengths** - Extended thinking with Gemini Pro, blazing speed with Flash, strong reasoning with GPT, privacy with local Ollama
 
 7. **Professional Code Reviews** - Multi-pass analysis with severity levels, actionable feedback, and consensus from multiple AI experts
 
@@ -227,30 +227,30 @@ A typical workflow with Claude Code as an example:
 
 12. **Bypass MCP Token Limits** - Automatically works around MCP's 25K limit for large prompts and responses
 
-**The Killer Feature:** When Claude's context resets, just ask to "continue with O3" - the other model's response magically revives Claude's understanding without re-ingesting documents!
+**The Killer Feature:** When Claude's context resets, just ask to "continue with codex" - the other model's response magically revives Claude's understanding without re-ingesting documents!
 
 #### Example: Multi-Model Code Review Workflow
 
-1. `Perform a codereview using gemini pro and o3 and use planner to generate a detailed plan, implement the fixes and do a final precommit check by continuing from the previous codereview`
+1. `Perform a codereview using gemini pro and codex and use planner to generate a detailed plan, implement the fixes and do a final precommit check by continuing from the previous codereview`
 2. This triggers a [`codereview`](docs/tools/codereview.md) workflow where Claude walks the code, looking for all kinds of issues
 3. After multiple passes, collects relevant code and makes note of issues along the way
 4. Maintains a `confidence` level between `exploring`, `low`, `medium`, `high` and `certain` to track how confidently it's been able to find and identify issues
 5. Generates a detailed list of critical -> low issues
 6. Shares the relevant files, findings, etc with **Gemini Pro** to perform a deep dive for a second [`codereview`](docs/tools/codereview.md)
-7. Comes back with a response and next does the same with o3, adding to the prompt if a new discovery comes to light
+7. Comes back with a response and next does the same with GPT, adding to the prompt if a new discovery comes to light
 8. When done, Claude takes in all the feedback and combines a single list of all critical -> low issues, including good patterns in your code. The final list includes new findings or revisions in case Claude misunderstood or missed something crucial and one of the other models pointed this out
 9. It then uses the [`planner`](docs/tools/planner.md) workflow to break the work down into simpler steps if a major refactor is required
 10. Claude then performs the actual work of fixing highlighted issues
 11. When done, Claude returns to Gemini Pro for a [`precommit`](docs/tools/precommit.md) review
 
-All within a single conversation thread! Gemini Pro in step 11 _knows_ what was recommended by O3 in step 7! Taking that context
+All within a single conversation thread! Gemini Pro in step 11 _knows_ what was recommended by GPT in step 7! Taking that context
 and review into consideration to aid with its final pre-commit review.
 
 **Think of it as Claude Code _for_ Claude Code.** This MCP isn't magic. It's just **super-glue**.
 
 > **Remember:** Claude stays in full control — but **YOU** call the shots.
 > Unison is designed to have Claude engage other models only when needed — and to follow through with meaningful back-and-forth.
-> **You're** the one who crafts the powerful prompt that makes Claude bring in Gemini, Flash, O3 — or fly solo.
+> **You're** the one who crafts the powerful prompt that makes Claude bring in Gemini, Flash, GPT — or fly solo.
 > You're the guide. The prompter. The puppeteer.
 > #### You are the AI - **Actually Intelligent**.
 </details>
@@ -263,7 +263,7 @@ and review into consideration to aid with its final pre-commit review.
 For best results when using [Claude Code](https://claude.ai/code):  
 
 - **Sonnet 4.6 / Sonnet 5** - All agentic work and orchestration
-- **Gemini 3.0 Pro** OR **GPT-5.2 / Pro** - Deep thinking, additional code reviews, debugging and validations, pre-commit analysis
+- **Gemini 4 Carbon** (`pro`) OR **GPT-6.2 Sol** (`codex`) - Deep thinking, additional code reviews, debugging and validations, pre-commit analysis
 </details>
 
 <details>
@@ -272,7 +272,7 @@ For best results when using [Claude Code](https://claude.ai/code):
 For best results when using [Codex CLI](https://developers.openai.com/codex/cli):  
 
 - **GPT-5.2 Codex Medium** - All agentic work and orchestration
-- **Gemini 3.0 Pro** OR **GPT-5.2-Pro** - Deep thinking, additional code reviews, debugging and validations, pre-commit analysis
+- **Gemini 4 Carbon** (`pro`) OR **GPT-6.2 Sol** (`codex`) - Deep thinking, additional code reviews, debugging and validations, pre-commit analysis
 </details>
 
 ## PAL vs Unison: full comparison
@@ -310,7 +310,7 @@ Unison inherits the entire PAL feature set. Every row below is an addition or ha
 **1. Get API Keys** (choose one or more, or use a plan instead):
 - **[OpenRouter](https://openrouter.ai/)** - Access multiple models with one API
 - **[Gemini](https://makersuite.google.com/app/apikey)** - Google's latest models
-- **[OpenAI](https://platform.openai.com/api-keys)** - O3, GPT-5 series
+- **[OpenAI](https://platform.openai.com/api-keys)** - GPT-6 and GPT-5.2 series
 - **[Azure OpenAI](https://learn.microsoft.com/azure/ai-services/openai/)** - Enterprise deployments of GPT-4o, GPT-4.1, GPT-5 family
 - **[Anthropic](https://console.anthropic.com/)** - Claude models (Fable, Opus, Sonnet, Haiku) with native extended thinking
 - **[X.AI](https://console.x.ai/)** - Grok models
@@ -389,7 +389,7 @@ Then restart your coding tool and name a plan model, for example `chatgpt/gpt-6-
 **4. Start Using!**
 ```
 "Use unison to analyze this code for security issues with gemini pro"
-"Debug this error with o3 and then get flash to suggest optimizations"
+"Debug this error with codex and then get flash to suggest optimizations"
 "Plan the migration strategy with unison, get consensus from multiple models"
 "clink with cli_name=\"gemini\" role=\"planner\" to draft a phased rollout plan"
 ```
@@ -410,7 +410,7 @@ Unison activates any provider that has credentials in your `.env`, and your [Cha
 
 **Collaboration & Planning** *(Enabled by default)*
 - **[`clink`](docs/tools/clink.md)** - Bridge requests to external AI CLIs (Gemini planner, codereviewer, etc.). Supports `read_only` mode for safe analysis without file modifications
-- **[`chat`](docs/tools/chat.md)** - Brainstorm ideas, get second opinions, validate approaches. With capable models (GPT-5.2 Pro, Gemini 3.0 Pro), generates complete code / implementation
+- **[`chat`](docs/tools/chat.md)** - Brainstorm ideas, get second opinions, validate approaches. With capable models (GPT-6.2 Sol, Gemini 4 Carbon), generates complete code / implementation
 - **[`thinkdeep`](docs/tools/thinkdeep.md)** - Extended reasoning, edge case analysis, alternative perspectives
 - **[`planner`](docs/tools/planner.md)** - Break down complex projects into structured, actionable plans
 - **[`consensus`](docs/tools/consensus.md)** - Get expert opinions from multiple AI models with stance steering
@@ -522,7 +522,7 @@ DISABLED_TOOLS=
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mockups/gallery-chat-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/mockups/gallery-chat-light.svg">
-    <img alt="chat: Gemini Pro recommends Redis over Memcached for session storage, then O3 picks up the same thread to discuss cluster-mode tradeoffs without re-explanation"
+    <img alt="chat: Gemini Pro recommends Redis over Memcached for session storage, then GPT picks up the same thread to discuss cluster-mode tradeoffs without re-explanation"
          src="docs/assets/mockups/gallery-chat-dark.svg" width="820">
   </picture>
 </div>
@@ -624,7 +624,7 @@ DISABLED_TOOLS=
 - **Multiple providers** - Gemini, OpenAI, Anthropic, Azure, X.AI, OpenRouter, DIAL, Ollama
 - **[ChatGPT plan sign-in](docs/subscriptions.md)** (experimental) - Use the GPT models of your own ChatGPT plan without an API key
 - **[Claude plan through your own Claude Code](docs/subscriptions.md#claude-plan)** (at your own risk) - Not an Anthropic-approved integration; off until you accept the warning
-- **Latest models** - Claude Fable 5.1 / Opus 5.5, GPT-5, Gemini 3.0 Pro, O3, Grok-4, local Llama
+- **Latest models** - Claude Fable 5.1 / Opus 5.5, GPT-6.2 Sol, Gemini 4 Carbon, Grok 4.7, local Llama
 - **[Automatic model discovery](docs/configuration.md#model-list)** - Models from [LiteLLM's list](https://github.com/BerriAI/litellm) ship with each release; `UNISON_LIVE_MODEL_LIST=true` gets the current list at each start
 - **[Thinking modes](docs/advanced-usage.md#thinking-modes)** - Control reasoning depth vs cost
 - **[Batch execution](docs/tools/batch.md)** - `execution_mode="batch"` on `chat` and `consensus` for about half-price runs through OpenRouter's Batch API (text only, models OpenRouter lists as `:batch` with family aliases resolving to the latest, resumable by `batch_handle`; cancel is local only and the provider batch is still billed)
@@ -640,9 +640,9 @@ DISABLED_TOOLS=
 
 **Multi-model Code Review:**
 ```
-"Perform a codereview using gemini pro and o3, then use planner to create a fix strategy"
+"Perform a codereview using gemini pro and codex, then use planner to create a fix strategy"
 ```
-→ Claude reviews code systematically → Consults Gemini Pro → Gets O3's perspective → Creates unified action plan
+→ Claude reviews code systematically → Consults Gemini Pro → Gets GPT's perspective → Creates unified action plan
 
 **Collaborative Debugging:**
 ```
@@ -652,7 +652,7 @@ DISABLED_TOOLS=
 
 **Architecture Planning:**
 ```
-"Plan our microservices migration, get consensus from pro and o3 on the approach"
+"Plan our microservices migration, get consensus from pro and codex on the approach"
 ```
 → Structured planning → Multiple expert opinions → Consensus building → Implementation roadmap
 

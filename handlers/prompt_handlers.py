@@ -74,8 +74,8 @@ def build_handlers(tool_registry):
         """
         Get prompt details and generate the actual prompt text.
 
-        Supports structured prompt names like "chat:gpt5" where "chat" is
-        the tool name and "gpt5" is the model to use.
+        Supports structured prompt names like "chat:codex" where "chat" is
+        the tool name and "codex" is the model to use.
         """
         logger.debug("MCP client requested prompt: %s with args: %s", name, arguments)
 

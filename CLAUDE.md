@@ -144,10 +144,10 @@ python communication_simulator_test.py --quick --verbose
 - `basic_conversation` - Basic chat functionality
 - `content_validation` - Content validation and duplicate detection
 - `model_thinking_config` - Thinking configuration behavior on pro/flash
-- `o3_model_selection` - O3 model selection and routing
+- `o3_model_selection` - OpenAI model selection and routing (the test keeps its old name)
 - `per_tool_deduplication` - File deduplication for individual tools
 
-**Why these 6 tests:** They cover the core functionality including conversation memory (`utils/conversation_memory.py`), chat tool functionality, file processing and deduplication, model selection (flash/flashlite/o3), and cross-tool conversation workflows. These tests validate the most critical parts of the system in minimal time.
+**Why these 6 tests:** They cover the core functionality including conversation memory (`utils/conversation_memory.py`), chat tool functionality, file processing and deduplication, model selection (flash/flashlite/codex), and cross-tool conversation workflows. These tests validate the most critical parts of the system in minimal time.
 
 **Note:** Some workflow tools (analyze, codereview, planner, consensus, etc.) require specific workflow parameters and are not in quick mode; run them individually (for example `consensus_workflow_accurate`, `codereview_validation`, `planner_validation`, `conversation_chain_validation`). `python communication_simulator_test.py --list-tests` is the authoritative list of tests.
 
@@ -177,7 +177,7 @@ Available simulator tests include:
 - `cross_tool_comprehensive` - Comprehensive cross-tool file deduplication and continuation
 - `line_number_validation` - Line number handling validation across tools
 - `model_thinking_config` - Model-specific thinking configuration behavior
-- `o3_model_selection` - O3 model selection and usage validation
+- `o3_model_selection` - OpenAI model selection and usage validation
 - `ollama_custom_url` - Ollama custom URL endpoint functionality
 - `openrouter_fallback` - OpenRouter fallback behavior when only provider
 - `openrouter_models` - OpenRouter model functionality and alias mapping

@@ -136,7 +136,7 @@ def test_error_listing_respects_env_restrictions(monkeypatch, reset_registry):
             server.handle_call_tool(
                 "chat",
                 {
-                    "model": "gpt5mini",
+                    "model": "mini",
                     "prompt": "Tell me about your strengths",
                 },
             )

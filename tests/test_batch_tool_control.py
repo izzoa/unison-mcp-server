@@ -66,6 +66,9 @@ from tools.simple.base import SimpleTool
 from utils import batch_store as bs
 from utils.batch_store import BatchStore
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 SNAPSHOT = Path(__file__).parent / "fixtures" / "tool_schemas_pre_batch.json"
 
 FIVE_WORKFLOW_FIELDS = ["step", "step_number", "total_steps", "next_step_required", "findings"]
@@ -565,7 +568,7 @@ class TestHandlePath:
 # ----------------------------------------------------------------------
 
 
-@pytest.fixture(params=["auto", "gemini-2.5-flash"], ids=["auto-default", "concrete-default"])
+@pytest.fixture(params=["auto", "gemini-3.8-flash"], ids=["auto-default", "concrete-default"])
 def default_model(request, monkeypatch):
     """Run under the default install (DEFAULT_MODEL=auto) and under a concrete default."""
 
@@ -632,8 +635,8 @@ class TestSchemaThroughTheServerBoundary:
     @pytest.mark.parametrize(
         "name, arguments, expected",
         [
-            ("chat", {"prompt": "hello", "model": "gemini-2.5-flash"}, "working_directory_absolute_path"),
-            ("chat", {"working_directory_absolute_path": "/tmp", "model": "gemini-2.5-flash"}, "prompt"),
+            ("chat", {"prompt": "hello", "model": "gemini-3.8-flash"}, "working_directory_absolute_path"),
+            ("chat", {"working_directory_absolute_path": "/tmp", "model": "gemini-3.8-flash"}, "prompt"),
             ("consensus", {}, "step_number"),
         ],
     )

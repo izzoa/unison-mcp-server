@@ -53,18 +53,21 @@ The curated defaults in `conf/openrouter_models.json` include popular entries su
 
 | Alias | Canonical Model | Highlights |
 |-------|-----------------|------------|
-| `opus`, `opus4.5`, `claude-opus` | `anthropic/claude-opus-4.5` | Flagship Claude reasoning model with vision |
-| `sonnet`, `sonnet4.5` | `anthropic/claude-sonnet-4.5` | Balanced Claude with high context window |
-| `haiku` | `anthropic/claude-3.5-haiku` | Fast Claude option with vision |
-| `pro`, `gemini`, `gemini-pro`, `gemini3` | `google/gemini-3-pro-preview` | Frontier Gemini with extended thinking |
-| `flash` | `google/gemini-2.5-flash` | Ultra-fast Gemini with vision |
-| `mistral` | `mistralai/mistral-large-2411` | Frontier Mistral (text only) |
-| `llama3` | `meta-llama/llama-3-70b` | Large open-weight text model |
+| `opus`, `claude-opus` | `anthropic/claude-opus-5.6` | Claude Opus with vision and a 1M-token context (`opus4.5` pins 4.5) |
+| `sonnet` | `anthropic/claude-sonnet-5.6` | Balanced Claude with a 1M-token context (`sonnet4.5` pins 4.5) |
+| `haiku` | `anthropic/claude-haiku-5.5` | Fast Claude option with vision |
+| `pro`, `gemini`, `gemini-pro` | `google/gemini-4-carbon` | Google's deepest reasoning |
+| `flash` | `google/gemini-3.8-flash` | Fast Gemini with vision |
+| `flashlite` | `google/gemini-3.5-flash-lite` | Fastest and cheapest Gemini |
+| `codex` | `openai/gpt-6.2-sol` | Latest GPT model for coding and reasoning |
+| `mini`, `codex-mini` | `openai/gpt-6.1-terra` | Fast and efficient GPT model |
+| `nano` | `openai/gpt-6-luna` | Fastest and cheapest GPT model |
+| `gpt5.2`, `gpt-5.2`, `5.2` | `openai/gpt-5.2` | Previous GPT flagship with reasoning and vision |
+| `grok` | `x-ai/grok-4.7` | Grok flagship with reasoning and vision |
+| `mistral` | `mistralai/mistral-large-4-0` | Mistral's largest model |
+| `llama3` | `meta-llama/llama-3.3-70b-instruct` | Large open-weight text model |
 | `deepseek-r1` | `deepseek/deepseek-r1-0528` | DeepSeek reasoning model |
-| `perplexity` | `perplexity/llama-3-sonar-large-32k-online` | Search-augmented model |
-| `gpt5.2`, `gpt-5.2`, `5.2` | `openai/gpt-5.2` | Flagship GPT-5.2 with reasoning and vision |
-| `gpt5.1-codex`, `codex-5.1` | `openai/gpt-5.1-codex` | Agentic coding specialization (Responses API) |
-| `codex-mini`, `gpt5.1-codex-mini` | `openai/gpt-5.1-codex-mini` | Cost-efficient Codex variant with streaming |
+| `perplexity`, `sonar` | `perplexity/sonar` | Search-augmented model |
 
 Consult the JSON file for the full list, aliases, and capability flags. Add new entries as OpenRouter releases additional models.
 
@@ -82,17 +85,17 @@ Native catalogues (`conf/openai_models.json`, `conf/gemini_models.json`, `conf/a
 - Advertise support for JSON mode or vision if the upstream provider adds it
 - Adjust token limits when providers increase context windows (`context_window` is used as written; `max_output_tokens` is only ever lowered to an output cap LiteLLM publishes for the model, so raising it above a published cap has no effect)
 
-### Latest OpenAI releases
+### Retired models
 
-OpenAI's November 13, 2025 drop introduced `gpt-5.1-codex` and `gpt-5.1-codex-mini`, while the flagship base model is now `gpt-5.2`. All of these ship in `conf/openai_models.json`:
+Providers shut models down. When that happens, move the entry from `models` to the `retired_models` section of the same file instead of deleting it:
 
-| Model | Highlights | Notes |
-|-------|------------|-------|
-| `gpt-5.2` | 400K context, 128K output, multimodal IO, configurable reasoning effort | Streaming enabled; use for balanced agent/coding flows |
-| `gpt-5.1-codex` | Responses-only agentic coding version of GPT-5.1 | Streaming disabled; `use_openai_response_api=true`; `allow_code_generation=true` |
-| `gpt-5.1-codex-mini` | Cost-efficient Codex variant | Streaming enabled, retains 400K context and code-generation flag |
+```json
+{ "model_name": "gpt-5", "aliases": ["gpt5"], "replacement": "gpt-6.2-sol" }
+```
 
-These entries include pricing-friendly aliases (`gpt5.2`, `codex-5.1`, `codex-mini`) plus updated capability flags (`supports_extended_thinking`, `allow_code_generation`). Copy the manifest if you operate custom deployment names so downstream providers inherit the same metadata.
+- A request for one of these names fails with an error that names the replacement. Nobody gets another model, or another price, without noticing.
+- The name is never offered again from the unreviewed list that ships in `providers/data/`.
+- A name that a current model uses is not treated as retired, so you can give a short alias such as `mini` to the new model.
 
 Because providers load the manifests on import, you can tweak capabilities without touching Python. Restart the server after editing the JSON files so changes are picked up.
 
@@ -191,11 +194,11 @@ CUSTOM_MODEL_NAME=your-loaded-model
 **Using model aliases (from the registry files):**
 ```
 # OpenRouter models:
-"Use opus for deep analysis"         # → anthropic/claude-opus-4.5
-"Use sonnet to review this code"     # → anthropic/claude-sonnet-4.5
-"Use pro via unison to analyze this"    # → google/gemini-3-pro-preview
+"Use opus for deep analysis"         # → anthropic/claude-opus-5.6
+"Use sonnet to review this code"     # → anthropic/claude-sonnet-5.6
+"Use pro via unison to analyze this"    # → google/gemini-4-carbon
 "Use gpt5.2 via unison to analyze this" # → openai/gpt-5.2
-"Use mistral via unison to optimize"    # → mistralai/mistral-large-2411
+"Use mistral via unison to optimize"    # → mistralai/mistral-large-4-0
 
 # Local models (with custom URL configured):
 "Use local-llama to analyze this code"     # → llama3.2 (local)

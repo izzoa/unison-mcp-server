@@ -4,6 +4,8 @@
 
 This project uses HTTP cassettes (recorded HTTP interactions) to test API integrations without making real API calls during CI. This document explains how the cassette system works and how to maintain it.
 
+> The recorded answers in this repository come from models that OpenAI and Google have retired since then. Their tests carry the marker `recorded_models`, which loads the model catalogues of 2026-11-22 from `tests/fixtures/`. A test with a new recording of a current model does not need the marker.
+
 ## How Cassette Matching Works
 
 ### Standard Matching (Non-o3 Models)

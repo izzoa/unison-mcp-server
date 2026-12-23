@@ -2,7 +2,7 @@ id: gallery-chat
 title: ~/myapp — claude code
 description: |
   Chat with Gemini Pro to decide Redis vs Memcached for session storage,
-  then continue the same thread with O3 to dig into cluster-mode tradeoffs.
+  then continue the same thread with GPT to dig into cluster-mode tradeoffs.
   Demonstrates multi-turn conversation continuity across models.
 width: 820
 lines:
@@ -11,7 +11,7 @@ lines:
   - kind: tool_call
     spinner: "⠋"
     name: "unison · chat"
-    meta: ["gemini-2.5-pro"]
+    meta: ["gemini-4-carbon"]
   - { kind: blank }
   - { kind: output, text: "  Redis     ✓ persistence, pub/sub, richer data types", color: success }
   - { kind: output, text: "            ✗ ~2x memory overhead, larger ops surface", color: warning }
@@ -20,10 +20,10 @@ lines:
   - { kind: blank }
   - { kind: output, text: "  → For session storage: Redis. allkeys-lru eviction + TTL.", color: accent }
   - { kind: blank }
-  - { kind: prompt, text: "continue with o3: what about cluster-mode tradeoffs?" }
+  - { kind: prompt, text: "continue with codex: what about cluster-mode tradeoffs?" }
   - { kind: blank }
   - kind: tool_call
     spinner: "⠙"
     name: "unison · chat"
-    meta: ["o3", "↳ same thread"]
-  - { kind: output, text: "  o3 picks up gemini's context — no re-explanation needed", color: muted }
+    meta: ["gpt-6.2-sol", "↳ same thread"]
+  - { kind: output, text: "  codex picks up gemini's context — no re-explanation needed", color: muted }

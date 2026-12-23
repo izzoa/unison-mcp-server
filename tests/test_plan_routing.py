@@ -515,7 +515,7 @@ async def test_a_preferred_name_reports_the_plan_model(monkeypatch, openai, tmp_
 async def test_overlapping_chats_report_their_own_model(monkeypatch, openai, tmp_path):
     sign_in()
     registry = start(monkeypatch, "GEMINI_API_KEY")
-    answer = ModelResponse(content="ok", usage={}, model_name="gemini-2.5-flash", provider=ProviderType.GOOGLE)
+    answer = ModelResponse(content="ok", usage={}, model_name="gemini-3.8-flash", provider=ProviderType.GOOGLE)
     running, release = threading.Event(), threading.Event()
 
     def slow(*_, **__):
@@ -526,14 +526,14 @@ async def test_overlapping_chats_report_their_own_model(monkeypatch, openai, tmp
     monkeypatch.setattr(registry.get_provider(ProviderType.GOOGLE), "generate_content", slow)
     handlers = tool_handlers.build_handlers(ToolRegistry())  # one server: both calls share the tool object
     folder = {"prompt": "x", "working_directory_absolute_path": str(tmp_path)}
-    first = asyncio.create_task(call("chat", handlers, model="gemini-2.5-flash", **folder))
+    first = asyncio.create_task(call("chat", handlers, model="gemini-3.8-flash", **folder))
     assert await asyncio.to_thread(running.wait, 30)
     try:
         second = await call("chat", handlers, model=PLAN, **folder)
     finally:
         release.set()
     metadata = (await first)["metadata"]
-    assert metadata["model_used"] == "gemini-2.5-flash" and "charged_to" not in metadata
+    assert metadata["model_used"] == "gemini-3.8-flash" and "charged_to" not in metadata
     assert second["metadata"]["model_used"] == PLAN and second["metadata"]["charged_to"] == "ChatGPT account"
 
 

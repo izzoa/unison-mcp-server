@@ -72,7 +72,7 @@ class TestOpenRouterVariantInheritance:
 
     def test_alias_with_variant_is_not_given_capabilities(self, openrouter):
         """``opus:batch`` is not an identifier OpenRouter serves; inheriting through an alias would hide that."""
-        assert openrouter.get_capabilities("opus").model_name == "anthropic/claude-opus-4.5"
+        assert openrouter.get_capabilities("opus").model_name == "anthropic/claude-opus-5.6"
         with pytest.raises(ValueError, match="Unsupported model"):
             openrouter.get_capabilities("opus:batch")
 

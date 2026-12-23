@@ -2,6 +2,8 @@
 
 A custom HTTP recorder for testing expensive API calls (like o3-pro) with real responses.
 
+> The recorded answers in this repository come from models that OpenAI and Google have retired since then. Their tests carry the marker `recorded_models`, which loads the model catalogues of 2026-11-22 from `tests/fixtures/`. A test with a new recording of a current model does not need the marker.
+
 ## Overview
 
 The HTTP Transport Recorder captures and replays HTTP interactions at the transport layer, enabling:

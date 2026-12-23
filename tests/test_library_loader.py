@@ -120,10 +120,10 @@ def _provider(kind):
 
 
 PROVIDERS = [
-    pytest.param(OpenAIModelProvider, "gpt-5-mini", "openai", id="openai"),
+    pytest.param(OpenAIModelProvider, "gpt-6.1-terra", "openai", id="openai"),
     pytest.param(AzureOpenAIProvider, "gpt-4o", "openai", id="azure"),
     pytest.param(DIALModelProvider, "o3-2025-04-16", "openai", id="dial"),
-    pytest.param(GeminiModelProvider, "gemini-2.5-flash", "google-genai", id="gemini"),
+    pytest.param(GeminiModelProvider, "gemini-3.8-flash", "google-genai", id="gemini"),
     pytest.param(AnthropicModelProvider, "claude-fable-5", "anthropic", id="anthropic"),
 ]
 
@@ -168,7 +168,7 @@ class TestProvidersWithABrokenLibrary:
         for _ in range(2):
             provider._circuit_breaker._opened_at -= 10_000
             with pytest.raises(RuntimeError, match="'openai'"):
-                provider.generate_content("hello", "gpt-5-mini", temperature=1.0)
+                provider.generate_content("hello", "gpt-6.1-terra", temperature=1.0)
 
     async def test_the_async_helper_does_not_retry_either(self):
         provider = _provider(OpenAIModelProvider)
@@ -185,7 +185,7 @@ class TestProvidersWithABrokenLibrary:
 
     def test_another_provider_still_works(self, monkeypatch):
         with pytest.raises(RuntimeError, match="'google-genai'"):
-            _provider(GeminiModelProvider).generate_content("hello", "gemini-2.5-flash", temperature=1.0)
+            _provider(GeminiModelProvider).generate_content("hello", "gemini-3.8-flash", temperature=1.0)
 
         answer = MagicMock()
         answer.choices[0].message.content = "hi"
@@ -193,7 +193,7 @@ class TestProvidersWithABrokenLibrary:
         client_class = MagicMock()
         client_class.return_value.chat.completions.create.return_value = answer
         monkeypatch.setattr("providers.openai_compatible.OpenAI", client_class)
-        reply = _provider(OpenAIModelProvider).generate_content("hello", "gpt-5-mini", temperature=1.0)
+        reply = _provider(OpenAIModelProvider).generate_content("hello", "gpt-6.1-terra", temperature=1.0)
         assert reply.content == "hi"
 
 

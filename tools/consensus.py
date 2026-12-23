@@ -113,7 +113,7 @@ CONSENSUS_WORKFLOW_FIELD_DESCRIPTIONS = {
         "Models to consult (provide at least two entries). All entries are consulted concurrently in step 1 and their "
         "verdicts are returned in the order listed (a model that fails yields an error entry without cancelling the "
         "others). Each entry may include model, stance (for/against/neutral), stance_prompt, and execution_mode. "
-        "Each (model, stance) pair must be unique, e.g. [{'model':'gpt5','stance':'for'}, {'model':'pro','stance':'against'}]."
+        "Each (model, stance) pair must be unique, e.g. [{'model':'codex','stance':'for'}, {'model':'pro','stance':'against'}]."
     ),
     "images": "Optional absolute image paths or base64 references that add helpful visual context.",
 }

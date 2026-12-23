@@ -25,6 +25,7 @@ from providers.shared.batch import BatchRequest
 from providers.shared.batch_catalog import BatchCatalog, BatchCatalogSource, load_snapshot
 from providers.shared.batch_resolution import PARAMETERS_FIELD, PUBLISHED_CAP_FIELD, apply_listed_parameters
 from tests.batch_test_helpers import (
+    FROZEN_MODELS_PATH,
     OpenRouterBatchService,
     RecordingFetcher,
     batch_world_factory,
@@ -34,6 +35,9 @@ from tests.batch_test_helpers import (
     payload_with,
 )
 from tests.test_batch_dynamic_resolution import _chat_args, _outer
+
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
 
 #: Every optional name the request builder can forward (the temperature is decided separately).
 FORWARDED = ("top_p", "seed", "stop", "frequency_penalty", "presence_penalty")
@@ -47,7 +51,7 @@ NO_TEMPERATURE_CURATED = ("openai/o3", "openai/o3-mini", "openai/o4-mini", "open
 def _curated_slugs_with_a_batch_listing() -> list[str]:
     """Every reviewed curated slug whose ``<slug>:batch`` listing the fixture (a copy of the live list) carries."""
 
-    registry = OpenRouterModelRegistry()
+    registry = OpenRouterModelRegistry(config_path=str(FROZEN_MODELS_PATH))
     listings = fixture_listings()
     slugs = set()
     for name in registry.list_models():

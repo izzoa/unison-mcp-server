@@ -12,19 +12,24 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = REPO_ROOT / "conf" / "openrouter_models.json"
 BATCH_LISTINGS_PATH = Path(__file__).parent / "fixtures" / "openrouter_batch_listings.json"
 
-# Curated entries with a '<slug>:batch' listing in OpenRouter's public catalog (2026-11-21).
+# Curated entries with a '<slug>:batch' listing in OpenRouter's public catalog (2026-12-23).
 EXPECTED_BATCH_MODELS = {
+    "anthropic/claude-opus-5.6",
+    "anthropic/claude-sonnet-5.6",
+    "anthropic/claude-haiku-5.5",
     "anthropic/claude-opus-4.5",
-    "anthropic/claude-sonnet-4.5",
     "anthropic/claude-opus-4.1",
-    "openai/o3",
-    "openai/o3-mini",
-    "openai/o4-mini",
-    "openai/gpt-5",
+    "google/gemini-4-carbon",
+    "google/gemini-3.1-pro-preview",
+    "google/gemini-3.8-flash",
+    "google/gemini-3.5-flash-lite",
+    "openai/gpt-6.2-sol",
+    "openai/gpt-6.1-terra",
+    "openai/gpt-6-luna",
     "openai/gpt-5.2-pro",
-    "openai/gpt-5-mini",
-    "openai/gpt-5-nano",
     "openai/gpt-5.2",
+    "x-ai/grok-4.7",
+    "x-ai/grok-4.3",
 }
 
 
@@ -48,8 +53,8 @@ class TestOpenRouterCatalogBatchFlag:
 
     def test_unlisted_model_reports_false(self):
         registry = OpenRouterModelRegistry()
-        assert registry.resolve("google/gemini-2.5-pro").supports_batch is False
-        assert registry.resolve("x-ai/grok-4").supports_batch is False
+        assert registry.resolve("deepseek/deepseek-r1-0528").supports_batch is False
+        assert registry.resolve("openai/gpt-5").supports_batch is False
 
     def test_alias_resolves_to_batch_capability(self):
         registry = OpenRouterModelRegistry()

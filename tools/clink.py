@@ -187,7 +187,7 @@ class CLinkRequest(BaseModel):
         default=None,
         description=(
             "Optional model identifier forwarded to the selected CLI. Opencode uses the "
-            "'provider/model' convention (e.g. 'anthropic/claude-sonnet-4-5', 'openai/gpt-5', "
+            "'provider/model' convention (e.g. 'anthropic/claude-sonnet-4-5', 'openai/gpt-6.2-sol', "
             "'ollama/llama3.2'; opencode v2 also accepts 'provider/model#variant'); other CLIs "
             "accept their own forms (e.g. 'sonnet' for claude, "
             "model aliases for gemini/codex). When omitted, the CLI uses whatever default is "
@@ -388,7 +388,7 @@ class CLinkTool(SimpleTool):
                 "type": "string",
                 "description": (
                     "Optional model forwarded to the selected CLI. Opencode uses 'provider/model' "
-                    "(e.g. 'anthropic/claude-sonnet-4-5', 'openai/gpt-5', 'ollama/llama3.2'; opencode v2 "
+                    "(e.g. 'anthropic/claude-sonnet-4-5', 'openai/gpt-6.2-sol', 'ollama/llama3.2'; opencode v2 "
                     "also accepts 'provider/model#variant'); other CLIs "
                     "accept their own forms (e.g. 'sonnet' for claude). Omit to use the CLI's manifest "
                     "default. Validation is best-effort — invalid models surface as CLI-level errors "

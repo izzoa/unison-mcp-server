@@ -35,6 +35,11 @@ from utils.batch_store import BatchStore
 
 MODEL = "anthropic/claude-opus-4.5"
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+#: The reviewed OpenRouter catalogue and the batch snapshot of 2026-11-22 (see ``_frozen_openrouter_data`` in conftest)
+FROZEN_MODELS_PATH = FIXTURES / "openrouter_models_2026-11-22.json"
+FROZEN_SNAPSHOT_PATH = FIXTURES / "openrouter_batch_catalog_2026-11-22.json"
+
 
 class FakeClock:
     """A monotonic clock whose ``sleep`` just advances it, so waits cost no real time."""

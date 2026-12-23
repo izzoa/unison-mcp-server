@@ -22,7 +22,7 @@ a blocker (session-token leak in a log statement) plus a minor nit.</desc>
   <text x="38" y="76" fill="#cdd6f4">unison precommit with gemini-pro before I push the auth fix</text>
   <text x="24" y="120" fill="#b4befe">⠋</text>
   <text x="46" y="120" fill="#b4befe">unison · precommit</text>
-  <text x="796" y="120" fill="#7f849c" text-anchor="end">gemini-2.5-pro</text>
+  <text x="796" y="120" fill="#7f849c" text-anchor="end">gemini-4-carbon</text>
   <text x="38" y="142" fill="#7f849c">├─</text>
   <text x="70" y="142" fill="#cdd6f4">scanning staged diff             12 files · +284 / -91</text>
   <text x="38" y="164" fill="#7f849c">├─</text>

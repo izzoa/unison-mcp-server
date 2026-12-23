@@ -13,13 +13,13 @@ lines:
     name: "unison · consensus"
     meta: ["3 models in parallel"]
   - { kind: blank }
-  - { kind: output, text: "  gpt-5         for postgres", color: success }
+  - { kind: output, text: "  gpt-6.2-sol   for postgres", color: success }
   - { kind: output, text: "                \"write throughput will exceed sqlite in ~8wks\"" }
   - { kind: blank }
   - { kind: output, text: "  gemini-pro    against postgres", color: error }
   - { kind: output, text: "                \"ops overhead outweighs current scale needs\"" }
   - { kind: blank }
-  - { kind: output, text: "  grok-4        neutral", color: muted }
+  - { kind: output, text: "  grok-4.7      neutral", color: muted }
   - { kind: output, text: "                \"depends on burst-write patterns, not RPS\"" }
   - { kind: blank }
   - { kind: status, icon: "►", text: "synthesis: stay on sqlite. trigger migration when p99 write", color: accent }

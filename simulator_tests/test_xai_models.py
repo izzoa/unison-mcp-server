@@ -3,8 +3,8 @@
 X.AI GROK Model Tests
 
 Tests that verify X.AI GROK functionality including:
-- Model alias resolution (grok maps to Grok 4)
-- GROK-4 and GROK-4.1 Fast Reasoning models work correctly
+- Model alias resolution (grok maps to Grok 4.7)
+- GROK 4.7 and GROK 4.3 models work correctly
 - Conversation continuity works with GROK models
 - API integration and response validation
 """
@@ -42,8 +42,8 @@ class XAIModelsTest(BaseSimulatorTest):
             # Setup test files for later use
             self.setup_test_files()
 
-            # Test 1: 'grok' alias (should map to grok-4)
-            self.logger.info("  1: Testing 'grok' alias (should map to grok-4)")
+            # Test 1: 'grok' alias (should map to grok-4.7)
+            self.logger.info("  1: Testing 'grok' alias (should map to grok-4.7)")
 
             response1, continuation_id = self.call_mcp_tool(
                 "chat",
@@ -62,41 +62,41 @@ class XAIModelsTest(BaseSimulatorTest):
             if continuation_id:
                 self.logger.info(f"  ✅ Got continuation_id: {continuation_id}")
 
-            # Test 2: Direct grok-4.1-fast model name
-            self.logger.info("  2: Testing direct model name (grok-4.1-fast)")
+            # Test 2: Direct grok-4.3 model name
+            self.logger.info("  2: Testing direct model name (grok-4.3)")
 
             response2, _ = self.call_mcp_tool(
                 "chat",
                 {
-                    "prompt": "Say 'Hello from GROK-4.1 Fast!' and nothing else.",
-                    "model": "grok-4.1-fast",
+                    "prompt": "Say 'Hello from GROK-4.3!' and nothing else.",
+                    "model": "grok-4.3",
                     "temperature": 0.1,
                 },
             )
 
             if not response2:
-                self.logger.error("  ❌ Direct GROK-4.1-fast model test failed")
+                self.logger.error("  ❌ Direct GROK-4.3 model test failed")
                 return False
 
-            self.logger.info("  ✅ Direct GROK-4.1-fast model call completed")
+            self.logger.info("  ✅ Direct GROK-4.3 model call completed")
 
-            # Test 3: grok-4.1-fast-reasoning alias
-            self.logger.info("  3: Testing 'grok-4.1-fast-reasoning' alias")
+            # Test 3: grok4.3 alias
+            self.logger.info("  3: Testing 'grok4.3' alias")
 
             response3, _ = self.call_mcp_tool(
                 "chat",
                 {
-                    "prompt": "Say 'Hello from GROK-4.1 Fast Reasoning alias!' and nothing else.",
-                    "model": "grok-4.1-fast-reasoning",
+                    "prompt": "Say 'Hello from GROK-4.3 alias!' and nothing else.",
+                    "model": "grok4.3",
                     "temperature": 0.1,
                 },
             )
 
             if not response3:
-                self.logger.error("  ❌ GROK-4.1-fast-reasoning alias test failed")
+                self.logger.error("  ❌ grok4.3 alias test failed")
                 return False
 
-            self.logger.info("  ✅ GROK-4.1-fast-reasoning alias call completed")
+            self.logger.info("  ✅ grok4.3 alias call completed")
 
             # Test 4: Conversation continuity with GROK models
             self.logger.info("  4: Testing conversation continuity with GROK")

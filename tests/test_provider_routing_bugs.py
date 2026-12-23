@@ -94,7 +94,7 @@ class TestProviderRoutingBugs:
             )
 
             # Test common aliases that should all route to OpenRouter
-            test_models = ["flash", "pro", "o3", "o3-mini", "o4-mini"]
+            test_models = ["flash", "pro", "codex", "nano", "mini"]
             for model_name in test_models:
                 provider = tool.get_model_provider(model_name)
                 assert provider is not None, f"Should find provider for '{model_name}'"
@@ -149,9 +149,9 @@ class TestProviderRoutingBugs:
             with pytest.raises(ValueError):
                 tool.get_model_provider("flash")
 
-            # Test: Request 'o3' model with no API keys - should fail gracefully
+            # Test: Request 'codex' model with no API keys - should fail gracefully
             with pytest.raises(ValueError):
-                tool.get_model_provider("o3")
+                tool.get_model_provider("codex")
 
             # Verify no providers were auto-registered
             registry = get_default_registry()
@@ -208,10 +208,10 @@ class TestProviderRoutingBugs:
             ), "When both Google and OpenRouter API keys are available, 'flash' should prefer Google provider"
 
             # OpenAI models should use OpenAI provider
-            o3_provider = tool.get_model_provider("o3")
+            o3_provider = tool.get_model_provider("codex")
             assert (
                 o3_provider.get_provider_type() == ProviderType.OPENAI
-            ), "When both OpenAI and OpenRouter API keys are available, 'o3' should prefer OpenAI provider"
+            ), "When both OpenAI and OpenRouter API keys are available, 'codex' should prefer OpenAI provider"
 
         finally:
             # Restore original environment
@@ -250,7 +250,7 @@ class TestOpenRouterAliasRestrictions:
         CRITICAL BUG TEST: Reproduce the bug where OpenRouter restrictions with aliases
         resulted in "no models available" error.
 
-        Bug scenario: OPENROUTER_ALLOWED_MODELS=o3-mini,pro,flash,o4-mini,o3
+        Bug scenario: OPENROUTER_ALLOWED_MODELS=nano,pro,flash,mini,codex
         Expected: 5 models available (aliases resolve to full names)
         Bug: 0 models available due to alias resolution failure
         """
@@ -271,7 +271,7 @@ class TestOpenRouterAliasRestrictions:
             os.environ.pop("OPENAI_API_KEY", None)
             os.environ.pop("XAI_API_KEY", None)
             os.environ["OPENROUTER_API_KEY"] = "test-key"
-            os.environ["OPENROUTER_ALLOWED_MODELS"] = "o3-mini,pro,gpt4.1,flash,o4-mini,o3"  # User's exact config
+            os.environ["OPENROUTER_ALLOWED_MODELS"] = "nano,pro,gpt4.1,flash,mini,codex"  # User's exact config
 
             # Register OpenRouter provider
             from providers.openrouter import OpenRouterProvider
@@ -283,19 +283,19 @@ class TestOpenRouterAliasRestrictions:
 
             # ASSERTION: Should have models available, not 0
             assert len(available_models) > 0, (
-                f"Expected models available with alias restrictions 'o3-mini,pro,gpt4.1,flash,o4-mini,o3', "
+                f"Expected models available with alias restrictions 'nano,pro,gpt4.1,flash,mini,codex', "
                 f"but got {len(available_models)} models. Available: {list(available_models.keys())}"
             )
 
             # Expected aliases that should resolve to models:
-            # o3-mini -> openai/o3-mini
-            # pro -> google/gemini-2.5-pro
-            # flash -> google/gemini-2.5-flash
-            # o4-mini -> openai/o4-mini
-            # o3 -> openai/o3
+            # nano -> openai/gpt-6-luna
+            # pro -> google/gemini-4-carbon
+            # flash -> google/gemini-3.8-flash
+            # mini -> openai/gpt-6.1-terra
+            # codex -> openai/gpt-6.2-sol
             # gpt4.1 -> should not exist (expected to be filtered out)
 
-            expected_models = {"o3-mini", "pro", "flash", "o4-mini", "o3"}
+            expected_models = {"nano", "pro", "flash", "mini", "codex"}
 
             available_model_names = set(available_models.keys())
 
@@ -340,7 +340,7 @@ class TestOpenRouterAliasRestrictions:
             os.environ.pop("OPENAI_API_KEY", None)
             os.environ.pop("XAI_API_KEY", None)
             os.environ["OPENROUTER_API_KEY"] = "test-key"
-            os.environ["OPENROUTER_ALLOWED_MODELS"] = "o3-mini,anthropic/claude-opus-4.1,flash"
+            os.environ["OPENROUTER_ALLOWED_MODELS"] = "nano,anthropic/claude-opus-4.1,flash"
 
             # Register OpenRouter provider
             from providers.openrouter import OpenRouterProvider
@@ -351,11 +351,11 @@ class TestOpenRouterAliasRestrictions:
             available_models = get_default_registry().get_available_models(respect_restrictions=True)
 
             expected_models = {
-                "o3-mini",  # alias
-                "openai/o3-mini",  # canonical
+                "nano",  # alias
+                "openai/gpt-6-luna",  # canonical
                 "anthropic/claude-opus-4.1",  # full name
                 "flash",  # alias
-                "google/gemini-2.5-flash",  # canonical
+                "google/gemini-3.8-flash",  # canonical
             }
 
             available_model_names = set(available_models.keys())

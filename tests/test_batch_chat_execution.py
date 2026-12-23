@@ -21,6 +21,9 @@ from tools.registry import ToolRegistry
 from tools.shared.exceptions import ToolExecutionError
 from utils import batch_store as bs
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 OPUS = "opus"
 #: 14.13: under batch `opus` is the latest batch-listed Opus of the fixture catalog, not the curated 4.5 pin.
 OPUS_SLUG = "anthropic/claude-opus-5.5"

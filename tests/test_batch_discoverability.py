@@ -32,6 +32,9 @@ from tools.shared.batch_support import EXECUTION_MODE_DESCRIPTION
 from tools.shared.exceptions import ToolExecutionError
 from utils import batch_store as bs
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 CLINK_MODEL = "openrouter/openai/gpt-6-astra-pro:batch"
 
 # Wording that would tell a caller to express batch through the model identifier.

@@ -49,14 +49,14 @@ There is no capability summary (largest context windows, fastest models) and no 
 **Status**: Configured and available
 
 **Models**:
-- `gemini-3.1-pro-preview` - 1M context
-  - Latest flagship (1M context) - Deep reasoning, thinking mode, complex problems, architecture
-- `gemini-2.5-flash` - 1M context
-  - Stable fast model (1M context) - Quick analysis, simple queries, rapid iterations
+- `gemini-4-carbon` - 1M context
+  - Flagship (1M context) - Google's deepest reasoning, for hard debugging, architecture and long tasks. Slower and more expensive; needs a paid Gemini tier
+- `gemini-3.8-flash` - 1M context
+  - Fast (1M context) - Quick analysis, coding and iterations with thinking
 
 **Aliases**:
-- `pro` → `gemini-3.1-pro-preview`
-- `flash` → `gemini-2.5-flash`
+- `pro` → `gemini-4-carbon`
+- `flash` → `gemini-3.8-flash`
 
 ## OpenRouter ❌
 **Status**: Not configured (set OPENROUTER_API_KEY)

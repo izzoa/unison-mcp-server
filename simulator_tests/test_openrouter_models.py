@@ -3,7 +3,7 @@
 OpenRouter Model Tests
 
 Tests that verify OpenRouter functionality including:
-- Model alias resolution (flash, pro, o3, etc. map to OpenRouter equivalents)
+- Model alias resolution (flash, pro, codex, etc. map to OpenRouter equivalents)
 - Multiple OpenRouter models work correctly
 - Conversation continuity works with OpenRouter models
 - Error handling when models are not available
@@ -42,7 +42,7 @@ class OpenRouterModelsTest(BaseSimulatorTest):
             self.setup_test_files()
 
             # Test 1: Flash alias mapping to OpenRouter
-            self.logger.info("  1: Testing 'flash' alias (should map to google/gemini-2.5-flash)")
+            self.logger.info("  1: Testing 'flash' alias (should map to google/gemini-3.8-flash)")
 
             response1, continuation_id = self.call_mcp_tool(
                 "chat",
@@ -62,7 +62,7 @@ class OpenRouterModelsTest(BaseSimulatorTest):
                 self.logger.info(f"  ✅ Got continuation_id: {continuation_id}")
 
             # Test 2: Pro alias mapping to OpenRouter
-            self.logger.info("  2: Testing 'pro' alias (should map to google/gemini-3-pro-preview)")
+            self.logger.info("  2: Testing 'pro' alias (should map to google/gemini-4-carbon)")
 
             response2, _ = self.call_mcp_tool(
                 "chat",
@@ -79,23 +79,23 @@ class OpenRouterModelsTest(BaseSimulatorTest):
 
             self.logger.info("  ✅ Pro alias call completed")
 
-            # Test 3: O3 alias mapping to OpenRouter (should map to openai/gpt-4o)
-            self.logger.info("  3: Testing 'o3' alias (should map to openai/gpt-4o)")
+            # Test 3: codex alias mapping to OpenRouter (should map to openai/gpt-6.2-sol)
+            self.logger.info("  3: Testing 'codex' alias (should map to openai/gpt-6.2-sol)")
 
             response3, _ = self.call_mcp_tool(
                 "chat",
                 {
-                    "prompt": "Say 'Hello from O3 model!' and nothing else.",
-                    "model": "o3",
+                    "prompt": "Say 'Hello from GPT model!' and nothing else.",
+                    "model": "codex",
                     "temperature": 0.1,
                 },
             )
 
             if not response3:
-                self.logger.error("  ❌ O3 alias test failed")
+                self.logger.error("  ❌ codex alias test failed")
                 return False
 
-            self.logger.info("  ✅ O3 alias call completed")
+            self.logger.info("  ✅ codex alias call completed")
 
             # Test 4: Direct OpenRouter model name
             self.logger.info("  4: Testing direct OpenRouter model name (anthropic/claude-3-haiku)")
@@ -181,13 +181,11 @@ class OpenRouterModelsTest(BaseSimulatorTest):
             # Check for specific model mappings. The only alias-resolution log is the DEBUG line
             # "Resolved model alias '<alias>' to '<slug>'" (providers/openrouter.py), so this needs LOG_LEVEL=DEBUG.
             flash_mapping_logs = [
-                line for line in logs.split("\n") if "Resolved model alias 'flash' to 'google/gemini-2.5-flash'" in line
+                line for line in logs.split("\n") if "Resolved model alias 'flash' to 'google/gemini-3.8-flash'" in line
             ]
 
             pro_mapping_logs = [
-                line
-                for line in logs.split("\n")
-                if "Resolved model alias 'pro' to 'google/gemini-3-pro-preview'" in line
+                line for line in logs.split("\n") if "Resolved model alias 'pro' to 'google/gemini-4-carbon'" in line
             ]
 
             # Log findings

@@ -5,12 +5,13 @@
     "usage": "Models listed here are exposed directly through the Gemini provider. Aliases are case-insensitive.",
     "field_notes": "Matches providers/shared/model_capabilities.py.",
     "field_descriptions": {
-      "model_name": "The model identifier (e.g., 'gemini-3.1-pro-preview', 'gemini-2.5-flash')",
+      "model_name": "The model identifier (e.g., 'gemini-4-carbon', 'gemini-3.8-flash')",
       "aliases": "Array of short names users can type instead of the full model name",
       "context_window": "Total number of tokens the model can process (input + output combined)",
       "max_output_tokens": "Maximum number of tokens the model can generate in a single response (curated value). At read time it is lowered, never raised, to the figure LiteLLM publishes for the model if that is smaller (providers/shared/published_limits.py); a batch request is further bounded by OpenRouter's :batch listing.",
       "max_thinking_tokens": "Maximum reasoning/thinking tokens the model will allocate when extended thinking is requested",
       "supports_extended_thinking": "Whether the model supports extended reasoning (thinking). When true, thinking_mode is honoured where the provider implements it (native Gemini and Anthropic), the model is tagged 'thinking' in listmodels, and it is preferred for extended-reasoning auto-mode picks.",
+      "thinking_levels": "Thinking levels the model accepts ('minimal', 'low', 'medium', 'high'), lowest first. When set, thinking_mode is sent to Gemini as the nearest of these levels instead of as a token budget; Google recommends levels from Gemini 3 on. Omit for models that take a budget.",
       "supports_json_mode": "Whether the model can guarantee valid JSON output",
       "supports_function_calling": "Whether the model supports function/tool calling",
       "supports_images": "Whether the model can process images/visual input",
@@ -21,22 +22,49 @@
       "default_reasoning_effort": "Default reasoning effort level for models that support it (e.g., 'low', 'medium', 'high'). Omit if not applicable.",
       "description": "Human-readable description of the model",
       "intelligence_score": "1-20 human rating used as the primary signal for auto-mode model ordering",
-      "allow_code_generation": "Whether this model can generate and suggest fully working code - complete with functions, files, and detailed implementation instructions - for your AI tool to use right away. Only set this to 'true' for a model more capable than the AI model / CLI you're currently using."
+      "allow_code_generation": "Whether this model can generate and suggest fully working code - complete with functions, files, and detailed implementation instructions - for your AI tool to use right away. Only set this to 'true' for a model more capable than the AI model / CLI you're currently using.",
+      "retired_models": "Models the provider has retired, closed or announced the end of. Each entry has 'model_name', 'aliases' (every other name people used for it) and 'replacement' (a model_name listed above). These names give an error that names the replacement, and they are never offered again from LiteLLM's unreviewed list. Move an entry here instead of deleting it."
     }
   },
   "models": [
     {
-      "model_name": "gemini-3.1-pro-preview",
-      "friendly_name": "Gemini Pro 3.1 Preview",
+      "model_name": "gemini-4-carbon",
+      "friendly_name": "Gemini 4 Carbon",
       "aliases": [
         "gemini",
         "pro",
         "gemini-pro",
+        "gemini4-carbon"
+      ],
+      "intelligence_score": 19,
+      "description": "Flagship (1M context) - Google's deepest reasoning, for hard debugging, architecture and long tasks. Slower and more expensive; needs a paid Gemini tier",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "max_thinking_tokens": 32768,
+      "supports_extended_thinking": true,
+      "thinking_levels": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": true,
+      "supports_json_mode": true,
+      "supports_images": true,
+      "supports_temperature": false,
+      "allow_code_generation": true,
+      "max_image_size_mb": 32.0
+    },
+    {
+      "model_name": "gemini-3.1-pro-preview",
+      "friendly_name": "Gemini Pro 3.1 Preview",
+      "aliases": [
         "gemini3.1",
         "gemini-3.1"
       ],
-      "intelligence_score": 19,
-      "description": "Latest flagship (1M context) - Deep reasoning, thinking mode, complex problems, architecture",
+      "intelligence_score": 18,
+      "description": "Previous flagship (1M context) - Deep reasoning, thinking mode, complex problems, architecture",
       "context_window": 1048576,
       "max_output_tokens": 65536,
       "max_thinking_tokens": 32768,
@@ -51,46 +79,30 @@
       "max_image_size_mb": 32.0
     },
     {
-      "model_name": "gemini-3-pro-preview",
-      "friendly_name": "Gemini Pro 3.0 Preview",
+      "model_name": "gemini-3.8-flash",
+      "friendly_name": "Gemini Flash 3.8",
       "aliases": [
-        "gemini3",
-        "gemini-3"
+        "flash",
+        "flash3.8",
+        "gemini3.8-flash"
       ],
-      "intelligence_score": 18,
-      "description": "Previous gen flagship (1M context) - Deep reasoning, thinking mode, complex analysis",
+      "intelligence_score": 13,
+      "description": "Fast (1M context) - Quick analysis, coding and iterations with thinking",
       "context_window": 1048576,
       "max_output_tokens": 65536,
-      "max_thinking_tokens": 32768,
+      "max_thinking_tokens": 24576,
       "supports_extended_thinking": true,
+      "thinking_levels": [
+        "low",
+        "medium",
+        "high"
+      ],
       "supports_system_prompts": true,
       "supports_streaming": true,
       "supports_function_calling": true,
       "supports_json_mode": true,
       "supports_images": true,
-      "supports_temperature": true,
-      "allow_code_generation": true,
-      "max_image_size_mb": 32.0
-    },
-    {
-      "model_name": "gemini-2.5-pro",
-      "friendly_name": "Gemini Pro 2.5",
-      "aliases": [
-        "gemini-pro-2.5"
-      ],
-      "intelligence_score": 18,
-      "description": "Stable pro model (1M context) - Production-grade reasoning and analysis",
-      "context_window": 1048576,
-      "max_output_tokens": 65536,
-      "max_thinking_tokens": 32768,
-      "supports_extended_thinking": true,
-      "supports_system_prompts": true,
-      "supports_streaming": true,
-      "supports_function_calling": true,
-      "supports_json_mode": true,
-      "supports_images": true,
-      "supports_temperature": true,
-      "allow_code_generation": true,
+      "supports_temperature": false,
       "max_image_size_mb": 32.0
     },
     {
@@ -115,45 +127,66 @@
       "max_image_size_mb": 20.0
     },
     {
-      "model_name": "gemini-2.5-flash",
-      "friendly_name": "Gemini Flash 2.5",
+      "model_name": "gemini-3.5-flash-lite",
+      "friendly_name": "Gemini Flash Lite 3.5",
       "aliases": [
-        "flash",
-        "flash2.5"
+        "flashlite",
+        "flash-lite",
+        "flashlite3.5",
+        "gemini3.5-flash-lite"
       ],
-      "intelligence_score": 10,
-      "description": "Stable fast model (1M context) - Quick analysis, simple queries, rapid iterations",
+      "intelligence_score": 9,
+      "description": "Fastest and cheapest (1M context) - Summaries, translation, extraction and other high-volume work",
       "context_window": 1048576,
       "max_output_tokens": 65536,
       "max_thinking_tokens": 24576,
       "supports_extended_thinking": true,
+      "thinking_levels": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
       "supports_system_prompts": true,
       "supports_streaming": true,
       "supports_function_calling": true,
       "supports_json_mode": true,
       "supports_images": true,
-      "supports_temperature": true,
-      "max_image_size_mb": 20.0
+      "supports_temperature": false,
+      "max_image_size_mb": 32.0
+    }
+  ],
+  "retired_models": [
+    {
+      "model_name": "gemini-3-pro-preview",
+      "aliases": [
+        "gemini3",
+        "gemini-3"
+      ],
+      "replacement": "gemini-3.1-pro-preview"
+    },
+    {
+      "model_name": "gemini-2.5-pro",
+      "aliases": [
+        "gemini-pro-2.5",
+        "gemini2.5-pro"
+      ],
+      "replacement": "gemini-3.8-flash"
+    },
+    {
+      "model_name": "gemini-2.5-flash",
+      "aliases": [
+        "flash2.5",
+        "gemini2.5-flash"
+      ],
+      "replacement": "gemini-3.5-flash-lite"
     },
     {
       "model_name": "gemini-2.5-flash-lite",
-      "friendly_name": "Gemini Flash Lite 2.5",
       "aliases": [
-        "flashlite",
-        "flash-lite"
+        "gemini2.5-flash-lite"
       ],
-      "intelligence_score": 8,
-      "description": "Lightweight fast model (1M context) - Cost-efficient, high throughput",
-      "context_window": 1048576,
-      "max_output_tokens": 65536,
-      "supports_extended_thinking": true,
-      "supports_system_prompts": true,
-      "supports_streaming": true,
-      "supports_function_calling": true,
-      "supports_json_mode": true,
-      "supports_images": true,
-      "supports_temperature": true,
-      "max_image_size_mb": 20.0
+      "replacement": "gemini-3.5-flash-lite"
     }
   ]
 }

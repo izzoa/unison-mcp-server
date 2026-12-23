@@ -20,22 +20,22 @@
       "use_openai_response_api": "Set to true when the model must use the /responses endpoint (reasoning models like GPT-5.2 Pro). Leave false/omit for standard chat completions.",
       "default_reasoning_effort": "Default reasoning effort level for models that support it (e.g., 'low', 'medium', 'high'). Omit if not applicable.",
       "description": "Human-readable description of the model",
-      "intelligence_score": "1-20 human rating used as the primary signal for auto-mode model ordering"
+      "intelligence_score": "1-20 human rating used as the primary signal for auto-mode model ordering",
+      "retired_models": "Models the provider has retired, closed or announced the end of. Each entry has 'model_name', 'aliases' (every other name people used for it) and 'replacement' (a model_name listed above). These names give an error that names the replacement, and they are never offered again from LiteLLM's unreviewed list. Move an entry here instead of deleting it."
     }
   },
   "models": [
     {
-      "model_name": "grok-4",
-      "friendly_name": "X.AI (Grok 4)",
+      "model_name": "grok-4.7",
+      "friendly_name": "X.AI (Grok 4.7)",
       "aliases": [
         "grok",
-        "grok4",
-        "grok-4"
+        "grok4.7"
       ],
-      "intelligence_score": 16,
-      "description": "GROK-4 (256K context) - Frontier multimodal reasoning model with advanced capabilities",
-      "context_window": 256000,
-      "max_output_tokens": 256000,
+      "intelligence_score": 18,
+      "description": "Grok 4.7 (500K context) - xAI's flagship for code, chat and agentic work, with reasoning and vision",
+      "context_window": 500000,
+      "max_output_tokens": 500000,
       "supports_extended_thinking": true,
       "supports_system_prompts": true,
       "supports_streaming": true,
@@ -46,19 +46,15 @@
       "max_image_size_mb": 20.0
     },
     {
-      "model_name": "grok-4-1-fast-reasoning",
-      "friendly_name": "X.AI (Grok 4.1 Fast Reasoning)",
+      "model_name": "grok-4.3",
+      "friendly_name": "X.AI (Grok 4.3)",
       "aliases": [
-        "grok-4.1",
-        "grok-4-1",
-        "grok-4.1-fast-reasoning",
-        "grok-4.1-fast-reasoning-latest",
-        "grok-4.1-fast"
+        "grok4.3"
       ],
       "intelligence_score": 15,
-      "description": "GROK-4.1 Fast Reasoning (2M context) - High-performance multimodal reasoning model with function calling",
-      "context_window": 2000000,
-      "max_output_tokens": 2000000,
+      "description": "Grok 4.3 (1M context) - Cheaper and faster, with a larger context, reasoning and vision",
+      "context_window": 1000000,
+      "max_output_tokens": 1000000,
       "supports_extended_thinking": true,
       "supports_system_prompts": true,
       "supports_streaming": true,
@@ -67,6 +63,30 @@
       "supports_images": true,
       "supports_temperature": true,
       "max_image_size_mb": 20.0
+    }
+  ],
+  "retired_models": [
+    {
+      "model_name": "grok-4",
+      "aliases": [
+        "grok4",
+        "grok-4-0709",
+        "grok-4-latest"
+      ],
+      "replacement": "grok-4.3"
+    },
+    {
+      "model_name": "grok-4-1-fast-reasoning",
+      "aliases": [
+        "grok-4.1",
+        "grok-4-1",
+        "grok-4.1-fast-reasoning",
+        "grok-4.1-fast-reasoning-latest",
+        "grok-4-1-fast-reasoning-latest",
+        "grok-4.1-fast",
+        "grok-4-1-fast"
+      ],
+      "replacement": "grok-4.3"
     }
   ]
 }

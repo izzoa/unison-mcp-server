@@ -197,14 +197,15 @@ class ModelProviderRegistry:
         return reserved_provider(model_name) in (None, provider_type)
 
     def explain_unavailable(self, model_name: str) -> str | None:
-        """Why a name reserved for a plan cannot be used and what to run; ``None`` for every other name.
+        """Why a retired model, or a name reserved for a plan, cannot be used; ``None`` for every other name.
 
-        Every "model is not available" message uses this, so that none of them suggests a model with another payer.
+        Every "model is not available" message uses this, so that all of them name the replacement of a retired model
+        and none of them suggests a model with another payer.
         """
 
         owner = reserved_provider(model_name)
         if owner is None:
-            return None
+            return self._explain_retired(model_name)
         provider = self.get_provider(owner)
         if provider is not None:
             try:
@@ -213,6 +214,14 @@ class ModelProviderRegistry:
                 return str(exc)
         prefix = PLAN_PREFIXES[owner]
         return f"Model '{model_name}' is not available. This server offers no '{prefix}' models."
+
+    def _explain_retired(self, model_name: str) -> str | None:
+        for provider_type in self._route_order():
+            provider = self.get_provider(provider_type) if provider_type in self._providers else None
+            explanation = provider.explain_retired(model_name) if isinstance(provider, ModelProvider) else None
+            if explanation:
+                return explanation
+        return None
 
     @staticmethod
     def provider_can_batch(provider: ModelProvider, model_name: str) -> bool:
@@ -249,7 +258,7 @@ class ModelProviderRegistry:
         is only ever answered by that plan's provider.
 
         Args:
-            model_name: Name of the model (e.g., "gemini-2.5-flash", "gpt5")
+            model_name: Name of the model (e.g., "gemini-3.8-flash", "codex")
             require_batch: Batch execution was requested. Only a provider that can batch the
                 model is considered, still in the priority order above, so an alias that a native
                 provider (no batch adapter) and OpenRouter both serve resolves to OpenRouter

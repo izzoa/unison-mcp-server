@@ -151,12 +151,12 @@ def build_handshake_instructions(*, is_auto_mode: bool, default_model: str) -> s
 
     if is_auto_mode:
         model_instructions = (
-            "When the user names a specific model (e.g. 'use chat with gpt5'), send that exact model in the tool call. "
+            "When the user names a specific model (e.g. 'use chat with codex'), send that exact model in the tool call. "
             "When no model is mentioned, first use the `listmodels` tool from Unison to obtain available models to choose the best one from."
         )
     else:
         model_instructions = (
-            "When the user names a specific model (e.g. 'use chat with gpt5'), send that exact model in the tool call. "
+            "When the user names a specific model (e.g. 'use chat with codex'), send that exact model in the tool call. "
             f"When no model is mentioned, default to '{default_model}'."
         )
     return f"{model_instructions} {BATCH_INSTRUCTIONS}"

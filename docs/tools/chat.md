@@ -52,7 +52,7 @@ word verdict in the end.
 ## Tool Parameters
 
 - `prompt`: Your question or discussion topic (required to start a call; not needed when resuming with `batch_handle`)
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `absolute_file_paths`: Optional absolute file or directory paths for additional context
 - `images`: Optional images for visual context (absolute paths)
 - `working_directory_absolute_path`: **Required to start a call** - Absolute path to an existing directory where generated code artifacts will be saved

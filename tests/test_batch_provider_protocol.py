@@ -19,6 +19,9 @@ from providers.shared import (
     validate_batch_requests,
 )
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 
 class _NoBatchProvider(ModelProvider):
     """Minimal concrete provider that does not implement batch."""

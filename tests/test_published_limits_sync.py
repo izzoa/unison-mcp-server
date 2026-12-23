@@ -136,16 +136,21 @@ def _azure_sent(provider: AzureOpenAIProvider, model: str, temperature: float, *
 CASES = [
     ("anthropic", lambda mp: AnthropicModelProvider(api_key="sk-ant-test"), _anthropic_sent, "claude-sonnet-4-6"),
     ("anthropic-haiku", lambda mp: AnthropicModelProvider(api_key="sk-ant-test"), _anthropic_sent, "claude-haiku-4-5"),
-    ("gemini", lambda mp: GeminiModelProvider("test-key"), _gemini_sent, "gemini-2.5-pro"),
-    ("openai", lambda mp: OpenAIModelProvider("test-key"), _compatible_sent, "gpt-4.1"),
-    ("xai", lambda mp: XAIModelProvider("test-key"), _compatible_sent, "grok-4"),
+    ("gemini", lambda mp: GeminiModelProvider("test-key"), _gemini_sent, "gemini-3.1-pro-preview"),
+    ("openai", lambda mp: OpenAIModelProvider("test-key"), _compatible_sent, "gpt-5.2"),
+    ("xai", lambda mp: XAIModelProvider("test-key"), _compatible_sent, "grok-4.7"),
     (
         "openrouter-claude",
         lambda mp: OpenRouterProvider(api_key="test-key"),
         _compatible_sent,
         "anthropic/claude-opus-4.5",
     ),
-    ("openrouter-gemini", lambda mp: OpenRouterProvider(api_key="test-key"), _compatible_sent, "google/gemini-2.5-pro"),
+    (
+        "openrouter-gemini",
+        lambda mp: OpenRouterProvider(api_key="test-key"),
+        _compatible_sent,
+        "google/gemini-3.1-pro-preview",
+    ),
     (
         "custom",
         lambda mp: CustomProvider(api_key="", base_url="http://localhost:11434/v1"),
@@ -212,17 +217,14 @@ class TestAboveAModelsMaximumIsCorrected:
     @pytest.mark.parametrize(
         ("factory", "model"),
         [
-            (lambda: OpenAIModelProvider("test-key"), "gpt-4.1"),
-            (lambda: OpenAIModelProvider("test-key"), "gpt-5-codex"),
-            (lambda: GeminiModelProvider("test-key"), "gemini-2.5-pro"),
-            (lambda: GeminiModelProvider("test-key"), "gemini-3-pro-preview"),
-            (lambda: XAIModelProvider("test-key"), "grok-4"),
-            (lambda: OpenRouterProvider(api_key="test-key"), "google/gemini-2.5-pro"),
+            (lambda: GeminiModelProvider("test-key"), "gemini-3.1-pro-preview"),
+            (lambda: XAIModelProvider("test-key"), "grok-4.7"),
+            (lambda: OpenRouterProvider(api_key="test-key"), "google/gemini-3.1-pro-preview"),
             (lambda: OpenRouterProvider(api_key="test-key"), "openai/gpt-5"),
             (lambda: CustomProvider(api_key="", base_url="http://localhost:11434/v1"), "llama3.2"),
             # a vendor outside the table: its guessed "0..1" row never narrows a range somebody reviewed (D16 order)
-            (lambda: OpenRouterProvider(api_key="test-key"), "mistralai/mistral-large-2411"),
-            (lambda: OpenRouterProvider(api_key="test-key"), "meta-llama/llama-3-70b"),
+            (lambda: OpenRouterProvider(api_key="test-key"), "mistralai/mistral-large-4-0"),
+            (lambda: OpenRouterProvider(api_key="test-key"), "meta-llama/llama-3.3-70b-instruct"),
             (lambda: DIALModelProvider("test-key"), "gemini-2.5-pro-preview-05-06"),
         ],
     )
@@ -316,8 +318,19 @@ class TestTheOutputCapOnEveryProvider:
         assert provider.get_capabilities("gpt-5.2-pro") is capabilities
 
     def test_gemini_takes_the_smaller_of_the_two_native_keys(self):
-        # gemini/ is absent and vertex_ai/ says 65,535 against the reviewed 65,536
-        assert GeminiModelProvider("test-key").get_capabilities("gemini-3-pro-preview").max_output_tokens == 65_535
+        self._publish_two_figures()
+        assert GeminiModelProvider("test-key").get_capabilities("gemini-3.1-pro-preview").max_output_tokens == 60_000
+
+    @staticmethod
+    def _publish_two_figures() -> None:
+        """LiteLLM lists a Gemini model under two keys; here they disagree, and both are below the reviewed 65,536."""
+        from providers.shared import published_limits as pl
+
+        entries = {
+            f"{provider}/gemini-3.1-pro-preview": {"provider": provider, "max_output_tokens": figure}
+            for provider, figure in (("gemini", 64_000), ("vertex_ai", 60_000))
+        }
+        pl.set_published_index(pl.PublishedIndex.from_document({"entries": entries}))
 
     def test_a_published_figure_above_the_reviewed_cap_changes_nothing(self):
         provider = AnthropicModelProvider(api_key="sk-ant-test")
@@ -340,7 +353,7 @@ class TestTheOutputCapOnEveryProvider:
                 "max_tokens",
                 64_000,
             ),
-            (lambda: OpenAIModelProvider("test-key"), _compatible_sent, "gpt-4.1", "max_tokens", 32_768),
+            (lambda: OpenAIModelProvider("test-key"), _compatible_sent, "gpt-5.2", "max_tokens", 128_000),
             (
                 lambda: OpenRouterProvider(api_key="test-key"),
                 _compatible_sent,
@@ -355,7 +368,7 @@ class TestTheOutputCapOnEveryProvider:
                 "max_tokens",
                 64_000,
             ),
-            (lambda: XAIModelProvider("test-key"), _compatible_sent, "grok-4", "max_tokens", 256_000),
+            (lambda: XAIModelProvider("test-key"), _compatible_sent, "grok-4.7", "max_tokens", 500_000),
         ],
     )
     def test_an_explicit_request_above_the_effective_cap_is_bounded_and_one_at_or_below_is_not(
@@ -369,11 +382,12 @@ class TestTheOutputCapOnEveryProvider:
         assert sender(factory(), model, 0.5, max_output_tokens=1_000)[key] == 1_000
 
     def test_gemini_bounds_an_explicit_request_to_the_smaller_published_figure(self):
-        sent = _gemini_sent(GeminiModelProvider("test-key"), "gemini-3-pro-preview", 0.5, max_output_tokens=500_000)
-        assert sent["config"]["max_output_tokens"] == 65_535
+        self._publish_two_figures()
+        sent = _gemini_sent(GeminiModelProvider("test-key"), "gemini-3.1-pro-preview", 0.5, max_output_tokens=500_000)
+        assert sent["config"]["max_output_tokens"] == 60_000
 
     def test_a_request_that_names_no_cap_sends_none_where_the_provider_sent_none(self):
-        assert "max_tokens" not in _compatible_sent(OpenAIModelProvider("test-key"), "gpt-4.1", 0.5)
+        assert "max_tokens" not in _compatible_sent(OpenAIModelProvider("test-key"), "gpt-5.2", 0.5)
 
     def test_dial_and_custom_keep_their_curated_caps_and_only_a_named_anthropic_vendor_is_narrowed(self):
         dial = DIALModelProvider("test-key")
@@ -476,8 +490,6 @@ class TestWhichReviewedEntriesTheSynchronousPathLowers:
     EXPECTED = {
         (ProviderType.OPENAI, "gpt-5.2-pro", 272_000, 128_000),
         (ProviderType.OPENROUTER, "openai/gpt-5.2-pro", 272_000, 128_000),
-        (ProviderType.GOOGLE, "gemini-3-pro-preview", 65_536, 65_535),
-        (ProviderType.OPENROUTER, "google/gemini-3-pro-preview", 65_536, 65_535),
     }
 
     def test_exactly_these_reviewed_entries_are_lowered_and_none_by_the_snapshot(self):

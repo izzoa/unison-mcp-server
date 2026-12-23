@@ -65,7 +65,7 @@ class TestListModelsTool:
 
             # Check Gemini shows as configured
             assert "Google Gemini ✅" in content
-            assert "`flash` → `gemini-2.5-flash`" in content
+            assert "`flash` → `gemini-3.8-flash`" in content
             # "pro" alias resolves to the highest-ranked pro model
             assert "`pro`" in content
             assert "1M context" in content
@@ -96,7 +96,7 @@ class TestListModelsTool:
             assert "X.AI (Grok) ✅" in content
 
             # Check models are listed
-            assert "`o3`" in content
+            assert "`codex`" in content
             assert "`grok`" in content
 
             # Check summary
@@ -241,5 +241,5 @@ class TestListModelsBatchFlag:
 
         assert "batch" in entry("anthropic/claude-opus-4.5")
         assert "batch" in entry("openai/gpt-5.2")
-        assert "batch" not in entry("google/gemini-2.5-pro")
+        assert "batch" not in entry("deepseek/deepseek-r1-0528")
         assert "asynchronous batch API" in content

@@ -25,34 +25,29 @@ This section focuses on **advanced model usage patterns** for power users:
 Regardless of your default configuration, you can specify models per request:
 - "Use **pro** for deep security analysis of auth.py"
 - "Use **flash** to quickly format this code"
-- "Use **o3** to debug this logic error"
-- "Review with **o4-mini** for balanced analysis"
-- "Use **gpt4.1** for comprehensive codebase analysis"
+- "Use **codex** to debug this logic error"
+- "Review with **mini** for balanced analysis"
+- "Use **grok** for a second opinion on this design"
 
 **Claude's Auto Mode Decision Matrix:**
 
 | Model | Provider | Context | Strengths | Auto Mode Usage |
 |-------|----------|---------|-----------|------------------|
-| **`pro`** (Gemini 3.1 Pro Preview) | Google | 1M tokens | Extended thinking (up to 32K tokens), deep analysis | Complex architecture, security reviews, deep debugging |
-| **`flash`** (Gemini 2.5 Flash) | Google | 1M tokens | Ultra-fast responses with thinking | Quick checks, formatting, simple analysis |
-| **`flash3`** (Gemini 3 Flash Preview) | Google | 1M tokens | Fast Gemini 3 model with thinking | Quick analysis with stronger reasoning than Flash 2.5 |
-| **`flashlite`** (Gemini 2.5 Flash Lite) | Google | 1M tokens | Lightweight, cost-efficient, high throughput, vision supported | Fast, low-cost bulk processing |
-| **`o3`** | OpenAI | 200K tokens | Strong logical reasoning | Debugging logic errors, systematic analysis |
-| **`o3-mini`** | OpenAI | 200K tokens | Balanced speed/quality | Moderate complexity tasks |
-| **`o4-mini`** | OpenAI | 200K tokens | Latest reasoning model | Optimized for shorter contexts |
-| **`gpt4.1`** | OpenAI | 1M tokens | Latest GPT-4 with extended context | Large codebase analysis, comprehensive reviews |
-| **`gpt5.2`** (GPT-5.2) | OpenAI | 400K tokens | Flagship reasoning model with configurable thinking effort | Complex problems, balanced agent/coding flows |
-| **`gpt5.1-codex`** (GPT-5.1 Codex) | OpenAI | 400K tokens | Agentic coding specialization (Responses API) | Advanced coding tasks, structured code generation |
-| **`gpt5.1-codex-mini`** (GPT-5.1 Codex mini) | OpenAI | 400K tokens | Cost-efficient Codex variant with streaming | Balanced coding tasks, cost-conscious development |
-| **`gpt5`** (GPT-5) | OpenAI | 400K tokens | Advanced model with reasoning support | Complex problems requiring advanced reasoning |
-| **`gpt5-mini`** (GPT-5 Mini) | OpenAI | 400K tokens | Efficient variant with reasoning | Balanced performance and capability |
-| **`gpt5-nano`** (GPT-5 Nano) | OpenAI | 400K tokens | Fastest, cheapest GPT-5 variant | Summarization and classification tasks |
+| **`pro`** (Gemini 4 Carbon) | Google | 1M tokens | Google's deepest reasoning; slower, needs a paid Gemini tier | Complex architecture, security reviews, deep debugging |
+| **`gemini3.1`** (Gemini 3.1 Pro Preview) | Google | 1M tokens | Previous flagship, extended thinking (up to 32K tokens) | Deep analysis at a lower price than `pro` |
+| **`flash`** (Gemini 3.8 Flash) | Google | 1M tokens | Fast responses with thinking | Quick checks, formatting, simple analysis |
+| **`flash3`** (Gemini 3 Flash Preview) | Google | 1M tokens | Older Flash model with thinking | Only when you name it |
+| **`flashlite`** (Gemini 3.5 Flash Lite) | Google | 1M tokens | Lightweight, cost-efficient, high throughput, vision supported | Fast, low-cost bulk processing |
+| **`codex`** (GPT-6.2 Sol) | OpenAI | 922K input tokens | Latest GPT model for coding, reasoning and agentic work | Complex problems, logic errors, structured code generation |
+| **`mini`** (GPT-6.1 Terra) | OpenAI | 922K input tokens | Fast and efficient, with vision | Balanced performance and cost |
+| **`nano`** (GPT-6 Luna) | OpenAI | 922K input tokens | Fastest, cheapest GPT model | Summarization and classification tasks |
+| **`gpt5.2`** (GPT-5.2) | OpenAI | 400K tokens | Previous flagship with configurable thinking effort | Only when you name it |
 | **`fable`** (Claude Fable 5.1) | Anthropic | 1M tokens | Anthropic's most capable model, adaptive thinking | Hardest reasoning, deep architectural analysis |
 | **`opus`** (Claude Opus 5.5) | Anthropic | 1M tokens | Flagship Claude with adaptive thinking | Complex analysis, critical code reviews |
 | **`sonnet`** (Claude Sonnet 5.5) | Anthropic | 1M tokens | Balanced Claude, adaptive thinking + vision | Everyday deep work, agentic flows |
 | **`haiku`** (Claude Haiku 5.5) | Anthropic | 1M tokens | Fast, cost-efficient Claude | Quick checks, summaries |
-| **`grok-4`** | X.AI | 256K tokens | Latest flagship Grok model with reasoning, vision | Complex analysis, reasoning tasks |
-| **`grok-4.1-fast-reasoning`** | X.AI | 2M tokens | High-performance Grok 4.1 Fast Reasoning with vision | Fast responses and light reasoning |
+| **`grok`** (Grok 4.7) | X.AI | 500K tokens | Flagship Grok model with reasoning, vision | Complex analysis, reasoning tasks |
+| **`grok-4.3`** | X.AI | 1M tokens | Cheaper Grok model with reasoning, vision | Fast responses and light reasoning |
 | **`llama`** (Llama 3.2) | Custom/Local | 128K tokens | Local inference, privacy | On-device analysis, cost-free processing |
 | **Any model** | OpenRouter | Varies | Access to GPT-4, Claude, Llama, etc. | User-specified or based on task requirements |
 
@@ -60,27 +55,24 @@ Regardless of your default configuration, you can specify models per request:
 cloud models (expensive/powerful) AND local models (free/private) in the same conversation.
 
 **Model Capabilities:**
-- **Gemini Models**: Support thinking modes (minimal to max), web search, 1M context
-  - **Pro 3.1 (preview)**: Deep analysis with max 32K thinking tokens
-  - **Flash 2.5**: Ultra-fast with thinking support (24K thinking tokens)
-  - **Flash 3 (preview)**: Fast Gemini 3 model (24K thinking tokens)
-  - **Flash Lite 2.5**: Lightweight, cost-efficient, high throughput; supports thinking and vision
+- **Gemini Models**: Support thinking modes, web search, 1M context
+  - **4 Carbon**: Most capable Gemini model; three thinking levels (low, medium, high); paid tier only
+  - **3.1 Pro (preview)**: Previous Pro model, with a thinking budget of up to 32K tokens
+  - **3.8 Flash**: Fast answers, three thinking levels (low, medium, high)
+  - **3.5 Flash-Lite**: Lightweight, cost-efficient, high throughput; supports thinking and vision
 - **Claude Models (native)**: Thinking modes mapped onto adaptive-thinking effort levels (extended-thinking budgets on Sonnet 4.6 and Haiku 4.5), vision support
   - **Fable 5.1 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5**: current models behind the bare aliases; 1M context, up to 128K output
   - **Fable 5 / Opus 5 / Sonnet 5**: superseded point releases, pinned via `fable5` / `opus5` / `sonnet5`
   - **Opus 4.8 / Sonnet 4.6**: previous generation, still first-class
   - **Haiku 4.5**: 200K context, budget-based extended thinking, pinned via `haiku4`
-- **O3/O4 Models**: Excellent reasoning, systematic analysis, 200K context
-- **GPT-4.1**: Extended context window (1M tokens), general capabilities
-- **GPT-5.2 Series**: Latest flagship reasoning models, 400K context
-  - **GPT-5.2**: Flagship model with configurable thinking effort and vision
-  - **GPT-5.1 Codex**: Agentic coding specialization (Responses API, non-streaming)
-  - **GPT-5.1 Codex mini**: Cost-efficient Codex variant with streaming support
-- **GPT-5 Series**: Advanced reasoning models, 400K context
-  - **GPT-5**: Full-featured with reasoning support and vision
-  - **GPT-5 Mini**: Balanced efficiency and capability
-  - **GPT-5 Nano**: Optimized for fast, low-cost tasks
-- **Grok-4 / Grok-4.1-fast-reasoning**: Extended thinking support, vision capabilities (256K / 2M context)
+- **GPT-6 Series**: Reasoning models with vision; up to 922K input tokens (requests above 272K input tokens cost more)
+  - **GPT-6.2 Sol**: Most capable, for code and hard problems (Responses API)
+  - **GPT-6.1 Terra**: Balance of capability and cost
+  - **GPT-6 Luna**: Fast, low-cost tasks
+- **GPT-5.2 Series**: Previous reasoning models, 400K context
+  - **GPT-5.2**: Configurable thinking effort and vision
+  - **GPT-5.2 Pro**: More compute for the hardest problems (Responses API)
+- **Grok 4.7 / Grok 4.3**: Extended thinking support, vision capabilities (500K / 1M context)
 
 ## Model Usage Restrictions
 
@@ -92,15 +84,15 @@ cloud models (expensive/powerful) AND local models (free/private) in the same co
 ```env
 # Development: Allow experimentation
 GOOGLE_ALLOWED_MODELS=flash,pro
-OPENAI_ALLOWED_MODELS=o4-mini,o3-mini
+OPENAI_ALLOWED_MODELS=mini,nano
 
 # Production: Cost-optimized  
 GOOGLE_ALLOWED_MODELS=flash
-OPENAI_ALLOWED_MODELS=o4-mini
+OPENAI_ALLOWED_MODELS=nano
 
 # High-performance: Quality over cost
 GOOGLE_ALLOWED_MODELS=pro
-OPENAI_ALLOWED_MODELS=o3,o4-mini
+OPENAI_ALLOWED_MODELS=codex,mini
 ```
 
 **Important Notes:**
@@ -114,7 +106,7 @@ OPENAI_ALLOWED_MODELS=o3,o4-mini
 
 ### Thinking Modes & Token Budgets
 
-These only apply to Gemini and native Anthropic models that support extended thinking, and to plan models (`chatgpt/...` and `claude-cli/...`), which get the closest reasoning level they accept; other providers ignore `thinking_mode`. For Gemini and Anthropic, each mode is a share of the model's maximum thinking budget, not a fixed token count:
+These only apply to Gemini and native Anthropic models that support extended thinking, and to plan models (`chatgpt/...` and `claude-cli/...`), which get the closest reasoning level they accept; other providers ignore `thinking_mode`. For Gemini 3.1 Pro, Gemini 3 Flash and Anthropic, each mode is a share of the model's maximum thinking budget, not a fixed token count:
 
 | Mode | Share of max thinking budget | Use Case |
 |------|------------------------------|----------|
@@ -124,7 +116,7 @@ These only apply to Gemini and native Anthropic models that support extended thi
 | `high` | 67% | Complex problems requiring thorough analysis (default for `thinkdeep` and for the expert-analysis call of the workflow tools) |
 | `max` | 100% | Exhaustive reasoning |
 
-For example, Gemini 2.5 Pro (32,768 max thinking tokens) gives about 160, 2,600, 10,800, 22,000 and 32,800 tokens. `gemini-3-pro-preview` upgrades `medium` to `high`. Adaptive Claude models map the mode to an effort level instead of a token budget, and other Claude models enforce a 1,024-token minimum. Higher modes use more tokens, which raises cost and response time.
+For example, Gemini 3.1 Pro (32,768 max thinking tokens) gives about 160, 2,600, 10,800, 22,000 and 32,800 tokens. `gemini-4-carbon`, `gemini-3.8-flash` and `gemini-3.5-flash-lite` take a thinking level instead of a budget: `low`, `medium` and `high` are sent as they are, `max` as `high`, and `minimal` as `low` where the model has no `minimal` level. Adaptive Claude models map the mode to an effort level instead of a token budget, and other Claude models enforce a 1,024-token minimum. Higher modes use more tokens, which raises cost and response time.
 
 ### How to Use Thinking Modes
 
@@ -179,7 +171,7 @@ These are multi-step workflow tools. Every call carries `step`, `step_number`, `
 **`analyze`** - Analyze files or directories
 - `step` / `findings`: What to analyze and what you found (step 1 carries the request text)
 - `relevant_files`: Files or directories to analyze (required in step 1)
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `analysis_type`: architecture|performance|security|quality|general
 - `output_format`: summary|detailed|actionable
 - `thinking_mode`: minimal|low|medium|high|max (default: high; honored by Gemini and Anthropic models, ignored by providers without a thinking control)
@@ -193,7 +185,7 @@ These are multi-step workflow tools. Every call carries `step`, `step_number`, `
 
 **`codereview`** - Review code files or directories
 - `relevant_files`: Files or directories to review (required in step 1)
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `review_type`: full|security|performance|quick
 - `focus_on`: Specific aspects to focus on
 - `standards`: Coding standards to enforce
@@ -212,7 +204,7 @@ These are multi-step workflow tools. Every call carries `step`, `step_number`, `
 - `step` / `findings`: Describe the issue (error messages, stack traces and logs go in `step`/`findings`), then the evidence you gather
 - `relevant_files`: Files or directories related to the issue
 - `hypothesis` and `confidence`: Your current best theory and how sure you are
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `thinking_mode`: minimal|low|medium|high|max (default: high; honored by Gemini and Anthropic models, ignored by providers without a thinking control)
 
 ```
@@ -224,7 +216,7 @@ These are multi-step workflow tools. Every call carries `step`, `step_number`, `
 **`thinkdeep`** - Extended analysis with file context
 - `step`: Your current thinking to extend and validate (step 1)
 - `relevant_files`: Files or directories for context
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `problem_context`: Additional context
 - `focus_areas`: Specific aspects to focus on
 - `thinking_mode`: minimal|low|medium|high|max (default: high; honored by Gemini and Anthropic models, ignored by providers without a thinking control)
@@ -238,7 +230,7 @@ These are multi-step workflow tools. Every call carries `step`, `step_number`, `
 **`testgen`** - Comprehensive test generation with edge case coverage
 - `step`: What to test, the testing objectives and the scope (step 1)
 - `relevant_files`: Code files or directories to generate tests for (required in step 1); add existing test files here and say in `step`/`findings` that they are the style reference
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `thinking_mode`: minimal|low|medium|high|max (default: high; honored by Gemini and Anthropic models, ignored by providers without a thinking control)
 
 ```
@@ -252,7 +244,7 @@ These are multi-step workflow tools. Every call carries `step`, `step_number`, `
 - `step`: Refactoring goals, context and areas of focus (step 1)
 - `relevant_files`: Code files or directories to analyze for refactoring opportunities (required in step 1)
 - `refactor_type`: codesmells|decompose|modernize|organization (default: codesmells)
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `focus_areas`: Specific areas to focus on (e.g., 'performance', 'readability', 'maintainability', 'security')
 - `style_guide_examples`: Optional existing code files to use as style/pattern reference
 - `thinking_mode`: minimal|low|medium|high|max (default: high; honored by Gemini and Anthropic models, ignored by providers without a thinking control)

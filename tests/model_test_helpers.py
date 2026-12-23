@@ -1,6 +1,6 @@
 """Dynamic model query helpers for tests.
 
-Instead of hardcoding model names like ``"gemini-2.5-flash"`` in assertions,
+Instead of hardcoding model names like ``"gemini-3.8-flash"`` in assertions,
 tests should use these helpers to query the live registry.  When the model
 catalog changes (via LiteLLM refresh or manual edits), tests automatically
 adapt without breaking.
@@ -16,9 +16,12 @@ Usage::
 
 from __future__ import annotations
 
+import re
+
 from providers.shared import ModelCapabilities, ProviderType
 
-_FAST_TIER_PATTERNS = ("flash", "mini", "lite", "fast", "nano")
+#: Whole words of a model name ("gemini" contains "mini")
+_FAST_TIER_WORDS = {"flash", "mini", "lite", "fast", "nano", "luna", "terra"}
 
 
 def _get_caps(provider_type: ProviderType) -> dict[str, ModelCapabilities]:
@@ -40,6 +43,11 @@ def _get_caps(provider_type: ProviderType) -> dict[str, ModelCapabilities]:
     return dict(cls.MODEL_CAPABILITIES)
 
 
+def is_fast_model(model_name: str) -> bool:
+    """Whether a name says that the model belongs to the fast tier."""
+    return not _FAST_TIER_WORDS.isdisjoint(re.split(r"[^a-z0-9]+", model_name.lower()))
+
+
 def get_any_model(provider_type: ProviderType) -> str | None:
     """Return any valid model name from the provider, or None."""
     caps = _get_caps(provider_type)
@@ -55,11 +63,13 @@ def get_flagship_model(provider_type: ProviderType) -> str | None:
 
 
 def get_flash_model(provider_type: ProviderType) -> str | None:
-    """Return a fast-tier model (flash/mini/lite/fast) for the provider."""
+    """Return the best fast-tier model of the provider, or its lowest-scored one when no name says "fast"."""
     caps = _get_caps(provider_type)
-    fast = [m for m in caps if any(p in m.lower() for p in _FAST_TIER_PATTERNS)]
-    if not fast:
+    if not caps:
         return None
+    fast = [m for m in caps if is_fast_model(m)]
+    if not fast:
+        return min(caps, key=lambda m: caps[m].intelligence_score)
     return max(fast, key=lambda m: caps[m].intelligence_score)
 
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-O3 Model Selection Test
+OpenAI Model Selection Test (the test keeps its old name, o3_model_selection)
 
-Tests that O3 models are properly selected and used when explicitly specified,
+Tests that GPT models are properly selected and used when explicitly specified,
 regardless of the default model configuration (even when set to auto).
 Validates model selection via server logs.
 """
@@ -13,7 +13,7 @@ from .base_test import BaseSimulatorTest
 
 
 class O3ModelSelectionTest(BaseSimulatorTest):
-    """Test O3 model selection and usage"""
+    """Test GPT model selection and usage"""
 
     @property
     def test_name(self) -> str:
@@ -21,12 +21,12 @@ class O3ModelSelectionTest(BaseSimulatorTest):
 
     @property
     def test_description(self) -> str:
-        return "O3 model selection and usage validation"
+        return "GPT model selection and usage validation"
 
     def run_test(self) -> bool:
-        """Test O3 model selection and usage"""
+        """Test GPT model selection and usage"""
         try:
-            self.logger.info(" Test: O3 model selection and usage validation")
+            self.logger.info(" Test: GPT model selection and usage validation")
 
             # Check which API keys are configured
             import os
@@ -36,7 +36,7 @@ class O3ModelSelectionTest(BaseSimulatorTest):
 
             # If only OpenRouter is configured, adjust test expectations
             if has_openrouter and not has_openai:
-                self.logger.info("  ℹ️  Only OpenRouter configured - O3 models will be routed through OpenRouter")
+                self.logger.info("  ℹ️  Only OpenRouter configured - GPT models will be routed through OpenRouter")
                 return self._run_openrouter_o3_test()
 
             # If neither OpenAI nor OpenRouter is configured, skip the test
@@ -57,44 +57,44 @@ class O3ModelSelectionTest(BaseSimulatorTest):
             # Get timestamp for log filtering
             datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 
-            # Test 1: Explicit O3 model selection
-            self.logger.info("  1: Testing explicit O3 model selection")
+            # Test 1: Explicit GPT model selection
+            self.logger.info("  1: Testing explicit GPT model selection")
 
             response1, _ = self.call_mcp_tool(
                 "chat",
                 {
                     "prompt": "Simple test: What is 2 + 2? Just give a brief answer.",
-                    "model": "o3",
-                    "temperature": 1.0,  # O3 only supports default temperature of 1.0
+                    "model": "codex",
+                    "temperature": 1.0,  # GPT-6 models take no other temperature
                 },
             )
 
             if not response1:
-                self.logger.error("  ❌ O3 model test failed")
+                self.logger.error("  ❌ GPT model test failed")
                 return False
 
-            self.logger.info("  ✅ O3 model call completed")
+            self.logger.info("  ✅ GPT model call completed")
 
-            # Test 2: Explicit O3-mini model selection
-            self.logger.info("  2: Testing explicit O3-mini model selection")
+            # Test 2: Explicit GPT mini model selection
+            self.logger.info("  2: Testing explicit GPT mini model selection")
 
             response2, _ = self.call_mcp_tool(
                 "chat",
                 {
                     "prompt": "Simple test: What is 3 + 3? Just give a brief answer.",
-                    "model": "o3-mini",
-                    "temperature": 1.0,  # O3-mini only supports default temperature of 1.0
+                    "model": "mini",
+                    "temperature": 1.0,  # GPT-6 models take no other temperature
                 },
             )
 
             if not response2:
-                self.logger.error("  ❌ O3-mini model test failed")
+                self.logger.error("  ❌ GPT mini model test failed")
                 return False
 
-            self.logger.info("  ✅ O3-mini model call completed")
+            self.logger.info("  ✅ GPT mini model call completed")
 
-            # Test 3: Another tool with O3 to ensure it works across tools
-            self.logger.info("  3: Testing O3 with different tool (codereview)")
+            # Test 3: Another tool with GPT to ensure it works across tools
+            self.logger.info("  3: Testing GPT with different tool (codereview)")
 
             # Create a simple test file
             test_code = """def add(a, b):
@@ -114,22 +114,22 @@ def multiply(x, y):
                     "next_step_required": False,
                     "findings": "Starting code review analysis",
                     "relevant_files": [test_file],
-                    "model": "o3",
-                    "temperature": 1.0,  # O3 only supports default temperature of 1.0
+                    "model": "codex",
+                    "temperature": 1.0,  # GPT-6 models take no other temperature
                 },
             )
 
             if not response3:
-                self.logger.error("  ❌ O3 with codereview tool failed")
+                self.logger.error("  ❌ GPT with codereview tool failed")
                 return False
 
-            self.logger.info("  ✅ O3 with codereview tool completed")
+            self.logger.info("  ✅ GPT with codereview tool completed")
 
             # Validate model usage from server logs
             self.logger.info("  4: Validating model usage in logs")
             logs = self.get_recent_server_logs()
 
-            # Check for OpenAI API calls (this proves O3 models are being used)
+            # Check for OpenAI API calls (this proves GPT models are being used)
             openai_api_logs = [line for line in logs.split("\n") if "Sending request to openai API for" in line]
 
             # Check for OpenAI model usage logs
@@ -196,62 +196,62 @@ def multiply(x, y):
                 self.logger.info(f"    {status} {criterion}")
 
             if passed_criteria >= 3:  # At least 3 out of 5 criteria
-                self.logger.info("  ✅ O3 model selection validation passed")
+                self.logger.info("  ✅ GPT model selection validation passed")
                 return True
             else:
-                self.logger.error("  ❌ O3 model selection validation failed")
+                self.logger.error("  ❌ GPT model selection validation failed")
                 return False
 
         except Exception as e:
-            self.logger.error(f"O3 model selection test failed: {e}")
+            self.logger.error(f"GPT model selection test failed: {e}")
             return False
         finally:
             self.cleanup_test_files()
 
     def _run_openrouter_o3_test(self) -> bool:
-        """Test O3 model selection when using OpenRouter"""
+        """Test GPT model selection when using OpenRouter"""
         try:
             # Setup test files
             self.setup_test_files()
 
-            # Test 1: O3 model via OpenRouter
-            self.logger.info("  1: Testing O3 model via OpenRouter")
+            # Test 1: GPT model via OpenRouter
+            self.logger.info("  1: Testing GPT model via OpenRouter")
 
             response1, _ = self.call_mcp_tool(
                 "chat",
                 {
                     "prompt": "Simple test: What is 2 + 2? Just give a brief answer.",
-                    "model": "o3",
+                    "model": "codex",
                     "temperature": 1.0,
                 },
             )
 
             if not response1:
-                self.logger.error("  ❌ O3 model test via OpenRouter failed")
+                self.logger.error("  ❌ GPT model test via OpenRouter failed")
                 return False
 
-            self.logger.info("  ✅ O3 model call via OpenRouter completed")
+            self.logger.info("  ✅ GPT model call via OpenRouter completed")
 
-            # Test 2: O3-mini model via OpenRouter
-            self.logger.info("  2: Testing O3-mini model via OpenRouter")
+            # Test 2: GPT mini model via OpenRouter
+            self.logger.info("  2: Testing GPT mini model via OpenRouter")
 
             response2, _ = self.call_mcp_tool(
                 "chat",
                 {
                     "prompt": "Simple test: What is 3 + 3? Just give a brief answer.",
-                    "model": "o3-mini",
+                    "model": "mini",
                     "temperature": 1.0,
                 },
             )
 
             if not response2:
-                self.logger.error("  ❌ O3-mini model test via OpenRouter failed")
+                self.logger.error("  ❌ GPT mini model test via OpenRouter failed")
                 return False
 
-            self.logger.info("  ✅ O3-mini model call via OpenRouter completed")
+            self.logger.info("  ✅ GPT mini model call via OpenRouter completed")
 
-            # Test 3: Codereview with O3 via OpenRouter
-            self.logger.info("  3: Testing O3 with codereview tool via OpenRouter")
+            # Test 3: Codereview with GPT via OpenRouter
+            self.logger.info("  3: Testing GPT with codereview tool via OpenRouter")
 
             test_code = """def add(a, b):
     return a + b
@@ -270,16 +270,16 @@ def multiply(x, y):
                     "next_step_required": False,
                     "findings": "Starting code review analysis",
                     "relevant_files": [test_file],
-                    "model": "o3",
+                    "model": "codex",
                     "temperature": 1.0,
                 },
             )
 
             if not response3:
-                self.logger.error("  ❌ O3 with codereview tool via OpenRouter failed")
+                self.logger.error("  ❌ GPT with codereview tool via OpenRouter failed")
                 return False
 
-            self.logger.info("  ✅ O3 with codereview tool via OpenRouter completed")
+            self.logger.info("  ✅ GPT with codereview tool via OpenRouter completed")
 
             # Validate OpenRouter usage in logs
             self.logger.info("  4: Validating OpenRouter usage in logs")
@@ -294,7 +294,9 @@ def multiply(x, y):
 
             # Check for model resolution through OpenRouter
             openrouter_model_logs = [
-                line for line in logs.split("\n") if "openrouter" in line.lower() and ("o3" in line or "model" in line)
+                line
+                for line in logs.split("\n")
+                if "openrouter" in line.lower() and ("gpt-6" in line or "model" in line)
             ]
 
             # Check for successful responses
@@ -311,7 +313,7 @@ def multiply(x, y):
             all_calls_succeeded = response1 and response2 and response3
 
             success_criteria = [
-                ("All O3 model calls succeeded", all_calls_succeeded),
+                ("All GPT model calls succeeded", all_calls_succeeded),
                 ("OpenRouter provider was used", openrouter_used),
             ]
 
@@ -323,21 +325,21 @@ def multiply(x, y):
                 self.logger.info(f"    {status} {criterion}")
 
             if passed_criteria == len(success_criteria):
-                self.logger.info("  ✅ O3 model selection via OpenRouter passed")
+                self.logger.info("  ✅ GPT model selection via OpenRouter passed")
                 return True
             else:
-                self.logger.error("  ❌ O3 model selection via OpenRouter failed")
+                self.logger.error("  ❌ GPT model selection via OpenRouter failed")
                 return False
 
         except Exception as e:
-            self.logger.error(f"OpenRouter O3 test failed: {e}")
+            self.logger.error(f"OpenRouter GPT test failed: {e}")
             return False
         finally:
             self.cleanup_test_files()
 
 
 def main():
-    """Run the O3 model selection tests"""
+    """Run the GPT model selection tests"""
     import sys
 
     verbose = "--verbose" in sys.argv or "-v" in sys.argv

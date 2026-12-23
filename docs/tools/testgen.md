@@ -65,7 +65,7 @@ Test generation excels with extended reasoning models like Gemini Pro or O3, whi
 - `confidence`: Confidence level in test plan completeness (exploring/low/medium/high/certain)
 
 **Initial Configuration (used in step 1):**
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `thinking_mode`: minimal|low|medium|high|max (default: high; honored by Gemini and Anthropic models, ignored by providers without a thinking control)
 - `use_assistant_model`: Whether to use expert test generation phase (default: true, set to false to use Claude only)
 

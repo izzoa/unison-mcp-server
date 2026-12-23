@@ -58,6 +58,8 @@ class ModelCapabilities:
     supports_temperature: bool = True
     use_openai_response_api: bool = False
     default_reasoning_effort: str | None = None
+    # Thinking levels the model accepts, lowest first. ``None`` means that thinking is requested as a token budget.
+    thinking_levels: tuple[str, ...] | None = None
     allow_code_generation: bool = (
         False  # Enables structured code generation in chat tool for substantial implementations
     )
@@ -84,6 +86,8 @@ class ModelCapabilities:
     auto_discovered: bool = False  # True when model was discovered via LiteLLM without a JSON override
 
     def __post_init__(self) -> None:
+        if self.thinking_levels is not None:
+            self.thinking_levels = tuple(self.thinking_levels)
         if isinstance(self.batch_family, dict):
             self.batch_family = BatchFamilyRule.from_config(
                 self.batch_family, model_name=self.model_name, entry_aliases=self.aliases

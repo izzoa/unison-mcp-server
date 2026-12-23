@@ -27,6 +27,9 @@ from tools.shared.exceptions import ToolExecutionError
 from utils import batch_store as bs
 from utils.consensus_batch import PAYLOAD_KEYS
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 PROPOSAL = "Evaluate migrating the billing service to event sourcing. Consider cost, risk and timeline."
 FINDINGS = "My own analysis: promising but the migration risk is high."
 OPUS, SONNET, GPT5 = "opus", "sonnet", "gpt5"

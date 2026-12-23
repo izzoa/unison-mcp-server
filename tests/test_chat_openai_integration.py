@@ -14,6 +14,8 @@ from providers.shared import ProviderType
 from tests.transport_helpers import inject_transport
 from tools.chat import ChatTool
 
+pytestmark = pytest.mark.recorded_models
+
 
 @pytest.fixture(autouse=True, scope="module")
 def _restore_the_default_provider_registry():

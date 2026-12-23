@@ -458,8 +458,8 @@ class FileProcessor:
                 "status": "error",
                 "content": (
                     f"Image support not available: Model '{model_name}' does not support image processing. "
-                    f"Please use a vision-capable model such as 'gemini-2.5-flash', 'o3', "
-                    f"or 'claude-opus-4.1' for image analysis tasks."
+                    f"Please use a vision-capable model such as 'flash', 'mini', "
+                    f"or 'opus' for image analysis tasks."
                 ),
                 "content_type": "text",
                 "metadata": {

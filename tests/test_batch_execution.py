@@ -44,6 +44,9 @@ from utils.batch_execution import (
 )
 from utils.batch_store import BatchStore, ChildIntent, ChildState, RecordState
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 UNKNOWN = "submission_outcome_unknown"
 
 

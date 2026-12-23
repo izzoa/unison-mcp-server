@@ -22,6 +22,8 @@ from dotenv import load_dotenv
 from tests.transport_helpers import inject_transport
 from tools.chat import ChatTool
 
+pytestmark = pytest.mark.recorded_models
+
 logger = logging.getLogger(__name__)
 
 # Load environment variables from .env file

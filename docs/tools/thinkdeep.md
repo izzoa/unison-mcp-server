@@ -44,7 +44,7 @@ with the best architecture for my project
 - `use_assistant_model`: Whether to run the expert analysis phase (default: true; set to false to rely on your own investigation only and skip the expert model call)
 
 **Configuration:**
-- `model`: auto|pro|flash|flash3|flashlite|o3|o3-mini|o4-mini|gpt4.1|gpt5.2|gpt5.1-codex|gpt5.1-codex-mini|gpt5|gpt5-mini|gpt5-nano|opus|sonnet|haiku|fable (default: server default)
+- `model`: auto|pro|flash|flash3|flashlite|codex|mini|nano|gpt5.2|grok|opus|sonnet|haiku|fable (default: server default)
 - `problem_context`: Additional context about the problem or goal
 - `focus_areas`: Specific aspects to focus on (architecture, performance, security, etc.)
 - `temperature`: Temperature for creative thinking (default 1.0). Accepted from 0 to 2; the selected model's own rule then applies (Gemini, xAI and some OpenAI models 0-2, older Claude 0-1; models that take only temperature 1 or none ignore or override it).

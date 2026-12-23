@@ -11,6 +11,7 @@ from providers.openai import OpenAIModelProvider
 from providers.registry import ModelProviderRegistry, get_default_registry
 from providers.shared import ProviderType
 from providers.xai import XAIModelProvider
+from tests.model_test_helpers import is_fast_model
 from tools.analyze import AnalyzeTool
 from tools.chat import ChatTool
 from tools.debug import DebugIssueTool
@@ -190,7 +191,7 @@ class TestAutoModeComprehensive:
                         f"Expected thinking model for {category_name}, got {fallback_model}"
                     )
                 if checks.get("fast_tier"):
-                    assert any(p in fallback_model.lower() for p in ("flash", "mini", "lite", "fast", "nano")), (
+                    assert is_fast_model(fallback_model), (
                         f"Provider config {provider_config}: "
                         f"Expected fast-tier model for {category_name}, got {fallback_model}"
                     )
@@ -414,7 +415,7 @@ class TestAutoModeComprehensive:
             "XAI_API_KEY": None,
             "OPENROUTER_API_KEY": None,
             "DEFAULT_MODEL": "auto",
-            "OPENAI_ALLOWED_MODELS": "o4-mini",  # Restrict OpenAI to only o4-mini
+            "OPENAI_ALLOWED_MODELS": "gpt-6.1-terra",  # Restrict OpenAI to only gpt-6.1-terra
         }
 
         # Filter out None values to avoid patch.dict errors
@@ -443,11 +444,11 @@ class TestAutoModeComprehensive:
             available_models = get_default_registry().get_available_models(respect_restrictions=True)
 
             # Should include restricted OpenAI model
-            assert "o4-mini" in available_models
+            assert "gpt-6.1-terra" in available_models
 
             # Should NOT include non-restricted OpenAI models
-            assert "o3" not in available_models
-            assert "o3-mini" not in available_models
+            assert "gpt-6.2-sol" not in available_models
+            assert "gpt-6-luna" not in available_models
 
             # Should still include Gemini models (no restrictions) -- use provider alias resolution
             _gemini_prov_for_res = GeminiModelProvider(api_key="test-key")
@@ -488,10 +489,10 @@ class TestAutoModeComprehensive:
             # Mock OpenRouter registry to return known models
             mock_registry = MagicMock()
             mock_registry.list_models.return_value = [
-                "google/gemini-2.5-flash",
-                "google/gemini-2.5-pro",
-                "openai/o3",
-                "openai/o4-mini",
+                "google/gemini-3.8-flash",
+                "google/gemini-4-carbon",
+                "openai/gpt-6.2-sol",
+                "openai/gpt-6.1-terra",
                 "anthropic/claude-opus-4",
             ]
 

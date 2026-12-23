@@ -42,7 +42,7 @@ def resolution_metadata(requested: str | None, resolved: str | None) -> dict[str
     Describe a difference between the model a caller named and the model that ran.
 
     Alias resolution legitimately maps one identifier to another (``flash`` to
-    ``gemini-2.5-flash``). When it does, the response says so instead of hiding it, which keeps a
+    ``gemini-3.8-flash``). When it does, the response says so instead of hiding it, which keeps a
     resolution to a differently priced or differently capable model from ever being silent.
 
     Args:

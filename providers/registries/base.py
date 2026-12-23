@@ -6,7 +6,7 @@ import importlib.resources
 import json
 import logging
 from collections.abc import Iterable
-from dataclasses import fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 from utils.env import get_env
@@ -18,6 +18,24 @@ logger = logging.getLogger(__name__)
 
 
 CAPABILITY_FIELD_NAMES = {field.name for field in fields(ModelCapabilities)}
+
+
+@dataclass(frozen=True)
+class RetiredModel:
+    """A model its provider no longer offers, and the reviewed model to use instead (``retired_models`` in conf/)."""
+
+    model_name: str
+    replacement: str
+
+
+def retired_model_message(requested_name: str, retired: RetiredModel) -> str:
+    """The error for a request that names a retired model."""
+
+    return (
+        f"Model '{requested_name}' is no longer offered: its provider has retired it or announced its shutdown. "
+        f"Use '{retired.replacement}' instead."
+    )
+
 
 # Fields filled from LiteLLM for models that exist ONLY in LiteLLM (auto-discovered entries).
 # A curated JSON entry is never overridden by the registry merge; LiteLLM can only lower its output cap and
@@ -72,10 +90,12 @@ class CustomModelRegistryBase:
         self.alias_map: dict[str, str] = {}
         self.model_map: dict[str, ModelCapabilities] = {}
         self._extras: dict[str, dict] = {}
+        self._retired: dict[str, RetiredModel] = {}
 
     def reload(self) -> None:
         data = self._load_config_data()
         json_configs = [config for config in self._parse_models(data) if config is not None]
+        self._retired = self._parse_retired(data, json_configs)
 
         if self._litellm_discovery:
             json_configs = self._merge_with_litellm(json_configs)
@@ -118,14 +138,14 @@ class CustomModelRegistryBase:
 
         # 2. Process LiteLLM-only models (auto-discovered)
         # Collect the names that an inferred alias must not take: a duplicate would make the whole catalogue unusable
-        existing_aliases: set[str] = {name.lower() for name in litellm_models}
+        existing_aliases: set[str] = {name.lower() for name in litellm_models} | set(self._retired)
         for cfg in merged:
             existing_aliases.add(cfg.model_name.lower())
             for alias in cfg.aliases:
                 existing_aliases.add(alias.lower())
 
         for model_name, litellm_data in litellm_models.items():
-            if model_name in seen_names:
+            if model_name in seen_names or model_name.lower() in self._retired:
                 continue
 
             defaults = infer_defaults(model_name, litellm_data, provider_type)
@@ -196,6 +216,11 @@ class CustomModelRegistryBase:
     def get_capabilities(self, name_or_alias: str) -> ModelCapabilities | None:
         return self.resolve(name_or_alias)
 
+    def get_retired(self, name_or_alias: str) -> RetiredModel | None:
+        """The retired model that ``name_or_alias`` stood for, or ``None`` when it is not a retired name."""
+
+        return self._retired.get(name_or_alias.strip().lower())
+
     def get_entry(self, model_name: str) -> dict | None:
         return self._extras.get(model_name)
 
@@ -256,6 +281,19 @@ class CustomModelRegistryBase:
             if not isinstance(raw, dict):
                 continue
             yield self._convert_entry(raw)
+
+    @staticmethod
+    def _parse_retired(data: dict, configs: Iterable[ModelCapabilities]) -> dict[str, RetiredModel]:
+        """Map every name of every retired model to its record. A name that a current model uses is not retired."""
+
+        in_use = {name.lower() for config in configs for name in (config.model_name, *config.aliases)}
+        retired: dict[str, RetiredModel] = {}
+        for raw in data.get("retired_models", []):
+            record = RetiredModel(model_name=raw["model_name"], replacement=raw["replacement"])
+            for name in (record.model_name, *raw.get("aliases", [])):
+                if name.lower() not in in_use:
+                    retired[name.lower()] = record
+        return retired
 
     def _convert_entry(self, raw: dict) -> ModelCapabilities | None:
         entry = dict(raw)

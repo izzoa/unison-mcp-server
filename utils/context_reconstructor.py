@@ -379,7 +379,7 @@ def build_conversation_history(
 
         <turn_content>
 
-        --- Turn 2 (gemini-2.5-flash using analyze via google) ---
+        --- Turn 2 (gemini-3.8-flash using analyze via google) ---
         Files used in this turn: file3.py
 
         <turn_content>

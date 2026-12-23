@@ -28,6 +28,8 @@ from providers.shared.batch_catalog import (
     validate_view,
 )
 from tests.batch_test_helpers import (
+    FROZEN_MODELS_PATH,
+    FROZEN_SNAPSHOT_PATH,
     OpenRouterBatchService,
     RecordingFetcher,
     batch_world_factory,
@@ -38,6 +40,9 @@ from tests.batch_test_helpers import (
 from tests.test_batch_dynamic_resolution import GEMINI_FLASH, GPT_55, OPUS_55, _chat_args
 from tests.test_batch_unclassified_newer import fixture_catalog, unclassified, with_slugs
 from utils.batch_store import BatchStore
+
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
 
 REPO = Path(__file__).resolve().parent.parent
 NOTE = "unclassified_newer_batch_models"
@@ -148,7 +153,7 @@ class TestAnAutoDiscoveredEntryDoesNotShadowTheListing:
 
 def _committed(refresh, tmp_path, capsys) -> tuple[Path, Path, bytes]:
     target = tmp_path / "snapshot.json"
-    models = REPO / "conf" / "openrouter_models.json"
+    models = FROZEN_MODELS_PATH
     assert refresh.main([], fetch=catalog_fixture_payload, snapshot_path=target, models_path=models) == 0
     capsys.readouterr()
     return target, models, target.read_bytes()
@@ -290,7 +295,7 @@ class TestATinyOutputCapIsRejected:
         )
 
     def test_the_committed_snapshot_has_no_cap_below_the_floor(self):
-        document = json.loads((REPO / "conf" / "openrouter_batch_catalog.json").read_text())
+        document = json.loads(FROZEN_SNAPSHOT_PATH.read_text())
         caps = [v["max_completion_tokens"] for v in document["model_data"].values() if v["max_completion_tokens"]]
         assert caps and min(caps) >= bc.MIN_MAX_COMPLETION
 

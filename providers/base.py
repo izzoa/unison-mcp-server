@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator, Sequence
@@ -286,8 +287,8 @@ class ModelProvider(ABC):
     # Capability-based model selection
     # ------------------------------------------------------------------
 
-    # Name patterns that indicate fast-tier models
-    _FAST_TIER_PATTERNS = ("flash", "mini", "lite", "fast", "nano")
+    # Words in a model name that indicate a fast-tier model. Whole words only: "gemini" contains "mini".
+    _FAST_TIER_WORDS = frozenset({"flash", "mini", "lite", "fast", "nano", "luna", "terra"})
 
     def select_preferred_model(
         self,
@@ -312,6 +313,10 @@ class ModelProvider(ABC):
 
         caps_map = self.get_all_model_capabilities()
 
+        # A model nobody has reviewed (it may even be retired) is chosen only when no reviewed one is allowed.
+        reviewed = [m for m in allowed_models if (cap := caps_map.get(m)) and not cap.auto_discovered]
+        allowed_models = reviewed or allowed_models
+
         def _score(model: str) -> int:
             cap = caps_map.get(model)
             return cap.intelligence_score if cap else 0
@@ -321,8 +326,7 @@ class ModelProvider(ABC):
             return bool(cap and cap.supports_extended_thinking)
 
         def _is_fast_tier(model: str) -> bool:
-            name = model.lower()
-            return any(p in name for p in self._FAST_TIER_PATTERNS)
+            return not self._FAST_TIER_WORDS.isdisjoint(re.split(r"[^a-z0-9]+", model.lower()))
 
         if category == ToolModelCategory.EXTENDED_REASONING:
             thinking = [m for m in allowed_models if _has_thinking(m)]
@@ -1012,6 +1016,11 @@ class ModelProvider(ABC):
         """Allow subclasses to adjust capability metadata before returning."""
 
         return capabilities
+
+    def explain_retired(self, model_name: str) -> str | None:
+        """Why a retired model name is refused and what replaces it; ``None`` for every other name."""
+
+        return None
 
     def _raise_unsupported_model(self, model_name: str) -> None:
         """Raise the canonical unsupported-model error."""

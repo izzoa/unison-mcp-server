@@ -27,7 +27,7 @@ Available tests:
     cross_tool_comprehensive    - Comprehensive cross-tool integration testing
     line_number_validation      - Line number handling validation across tools
     model_thinking_config       - Model thinking configuration testing
-    o3_model_selection          - O3 model selection and routing testing
+    o3_model_selection          - OpenAI model selection and routing testing
     ollama_custom_url           - Ollama custom URL configuration testing
     openrouter_fallback         - OpenRouter fallback mechanism testing
     openrouter_models           - OpenRouter models availability testing
@@ -43,7 +43,7 @@ Quick Test Mode (for time-limited testing):
     - basic_conversation (basic chat functionality)
     - content_validation (content validation and deduplication)
     - model_thinking_config (pro/flash thinking configuration testing)
-    - o3_model_selection (o3 model selection testing)
+    - o3_model_selection (OpenAI model selection testing)
     - per_tool_deduplication (file deduplication for individual tools)
 
 Examples:
@@ -113,7 +113,7 @@ class CommunicationSimulator:
             "basic_conversation",  # Basic chat functionality
             "content_validation",  # Content validation and deduplication
             "model_thinking_config",  # Pro/Flash thinking configuration testing
-            "o3_model_selection",  # O3 model selection testing
+            "o3_model_selection",  # OpenAI model selection testing
             "per_tool_deduplication",  # File deduplication for individual tools
         ]
 

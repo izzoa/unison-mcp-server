@@ -394,7 +394,7 @@ class OpenAICompatibleProvider(ModelProvider):
         return sanitized
 
     def _safe_extract_output_text(self, response) -> str:
-        """Safely extract output_text from o3-pro response with validation.
+        """Safely extract output_text from a Responses API answer with validation.
 
         Args:
             response: Response object from OpenAI SDK
@@ -408,15 +408,15 @@ class OpenAICompatibleProvider(ModelProvider):
         logging.debug("Response object type: %s", type(response).__name__)
 
         if not hasattr(response, "output_text"):
-            raise ValueError(f"o3-pro response missing output_text field. Response type: {type(response).__name__}")
+            raise ValueError(f"Responses API answer has no output_text field. Response type: {type(response).__name__}")
 
         content = response.output_text
 
         if content is None:
-            raise ValueError("o3-pro returned None for output_text")
+            raise ValueError("Responses API answer has None as output_text")
 
         if not isinstance(content, str):
-            raise ValueError(f"o3-pro output_text is not a string. Got type: {type(content).__name__}")
+            raise ValueError(f"Responses API output_text is not a string. Got type: {type(content).__name__}")
 
         # Log only the length, never the content: the model may echo back secrets
         # from reviewed code, and LOG_LEVEL can be DEBUG. An unescaped f-string of
@@ -449,7 +449,7 @@ class OpenAICompatibleProvider(ModelProvider):
             content = message.get("content", "")
 
             if role == "system":
-                # For o3-pro, system messages should be handled carefully to avoid policy violations
+                # With the Responses API, system messages should be handled carefully to avoid policy violations
                 # Instead of prefixing with "System:", we'll include the system content naturally
                 input_messages.append({"role": "user", "content": self._to_responses_content(content, "user")})
             elif role == "user":

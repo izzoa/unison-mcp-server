@@ -422,8 +422,8 @@ def test_a_streamed_trial_request_with_an_unrelated_error_frees_the_slot(monkeyp
 
     kind, model = {
         "anthropic": (AnthropicModelProvider, "claude-fable-5"),
-        "gemini": (GeminiModelProvider, "gemini-2.5-flash"),
-        "openai": (OpenAIModelProvider, "gpt-5-mini"),
+        "gemini": (GeminiModelProvider, "gemini-3.8-flash"),
+        "openai": (OpenAIModelProvider, "gpt-6.1-terra"),
     }[name]
     provider = kind(api_key="test")
     refused = Exception("Error code: 400 - context too long")

@@ -42,7 +42,7 @@ set_discovery_enabled(False)
 
 # Set default model to a specific value for tests to avoid auto mode
 # This prevents all tests from failing due to missing model parameter
-os.environ["DEFAULT_MODEL"] = "gemini-2.5-flash"
+os.environ["DEFAULT_MODEL"] = "gemini-3.8-flash"
 
 # No test may read or write the developer's real ChatGPT or Claude sign-in. Set before any project import, and also
 # inherited by processes that tests start. test_subscription_auth_store.py checks it.
@@ -254,7 +254,7 @@ def disable_force_env_override(monkeypatch):
 
     monkeypatch.setenv("UNISON_MCP_FORCE_ENV_OVERRIDE", "false")
     env_config.reload_env({"UNISON_MCP_FORCE_ENV_OVERRIDE": "false"})
-    monkeypatch.setenv("DEFAULT_MODEL", "gemini-2.5-flash")
+    monkeypatch.setenv("DEFAULT_MODEL", "gemini-3.8-flash")
     monkeypatch.setenv("MAX_CONVERSATION_TURNS", "50")
     monkeypatch.setenv("UNISON_LIVE_MODEL_LIST", "false")
 
@@ -324,6 +324,51 @@ def _reset_launch_info():
     reset_launch_info_for_tests()
     yield
     reset_launch_info_for_tests()
+
+
+@pytest.fixture(autouse=True)
+def _frozen_openrouter_data(request, monkeypatch):
+    """Tests marked ``frozen_openrouter`` see the OpenRouter data of 2026-11-22 instead of the shipped files.
+
+    The batch tests check rules (which model an alias picks, whose limits apply) against one consistent set: the
+    model list, the snapshot made from it and the reviewed catalogue of that day. The shipped files change with every
+    new model; ``tests/test_shipped_model_catalogues.py`` checks those.
+    """
+
+    if request.node.get_closest_marker("frozen_openrouter") is None:
+        return
+
+    from providers.openrouter import OpenRouterProvider
+    from providers.shared import batch_catalog
+    from tests.batch_test_helpers import FROZEN_MODELS_PATH, FROZEN_SNAPSHOT_PATH
+    from tools.shared.base_tool import BaseTool
+
+    monkeypatch.setenv("OPENROUTER_MODELS_CONFIG_PATH", str(FROZEN_MODELS_PATH))
+    monkeypatch.setattr(OpenRouterProvider, "_registry", None)
+    monkeypatch.setattr(BaseTool, "_openrouter_registry_cache", None)
+    monkeypatch.setattr(batch_catalog, "_snapshot_text", lambda: FROZEN_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def _models_of_the_recordings(request, monkeypatch):
+    """Tests marked ``recorded_models`` see the Gemini and OpenAI catalogues of 2026-11-22.
+
+    They replay recorded answers of models that are retired since then. New recordings need paid requests.
+    """
+
+    if request.node.get_closest_marker("recorded_models") is None:
+        yield
+        return
+
+    fixtures = Path(__file__).parent / "fixtures"
+    with monkeypatch.context() as patched:
+        patched.setenv("GEMINI_MODELS_CONFIG_PATH", str(fixtures / "gemini_models_2026-11-22.json"))
+        patched.setenv("OPENAI_MODELS_CONFIG_PATH", str(fixtures / "openai_models_2026-11-22.json"))
+        GeminiModelProvider.reload_registry()
+        OpenAIModelProvider.reload_registry()
+        yield
+    GeminiModelProvider.reload_registry()
+    OpenAIModelProvider.reload_registry()
 
 
 @pytest.fixture(autouse=True)

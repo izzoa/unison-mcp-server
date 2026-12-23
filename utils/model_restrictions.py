@@ -17,9 +17,9 @@ Environment Variables:
 - CLAUDE_CLI_ALLOWED_MODELS: Comma-separated list of allowed Claude plan models, with or without ``claude-cli/``
 
 Example:
-    OPENAI_ALLOWED_MODELS=o3-mini,o4-mini
+    OPENAI_ALLOWED_MODELS=gpt-6.1-terra,gpt-6-luna
     GOOGLE_ALLOWED_MODELS=flash
-    XAI_ALLOWED_MODELS=grok-4,grok-4.1-fast-reasoning
+    XAI_ALLOWED_MODELS=grok-4.7,grok-4.3
     OPENROUTER_ALLOWED_MODELS=opus,sonnet,mistral
 """
 
@@ -133,6 +133,10 @@ class ModelRestrictionService:
             # Check each allowed model
             for allowed_model in allowed_models:
                 if allowed_model not in supported_models:
+                    retired = provider.explain_retired(allowed_model)
+                    if isinstance(retired, str):
+                        logger.warning(f"{self.ENV_VARS[provider_type]}: {retired}")
+                        continue
                     logger.warning(
                         f"Model '{allowed_model}' in {self.ENV_VARS[provider_type]} "
                         f"is not a recognized {provider_type.value} model. "

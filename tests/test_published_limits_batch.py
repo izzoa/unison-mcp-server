@@ -23,6 +23,8 @@ from providers.shared import published_limits as pl
 from providers.shared.batch import BatchRequest
 from providers.shared.batch_resolution import PUBLISHED_CAP_FIELD, limits_from_record
 from tests.batch_test_helpers import (
+    FROZEN_MODELS_PATH,
+    FROZEN_SNAPSHOT_PATH,
     OpenRouterBatchService,
     RecordingFetcher,
     batch_world_factory,
@@ -30,8 +32,11 @@ from tests.batch_test_helpers import (
 )
 from tests.test_batch_dynamic_resolution import _chat_args, _outer
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 ROOT = Path(__file__).resolve().parent.parent
-SNAPSHOT = json.loads((ROOT / "conf" / "openrouter_batch_catalog.json").read_text())
+SNAPSHOT = json.loads(FROZEN_SNAPSHOT_PATH.read_text())
 LITELLM = json.loads((ROOT / "tests" / "fixtures" / "litellm_published_limits.json").read_text())["entries"]
 HUGE = 50_000_000
 
@@ -159,7 +164,7 @@ def submit(provider: Any, service: Any, model: str, **request: Any) -> dict[str,
 
 
 def curated_batchable() -> list[str]:
-    registry = OpenRouterModelRegistry()
+    registry = OpenRouterModelRegistry(config_path=str(FROZEN_MODELS_PATH))
     out = []
     for name in registry.list_models():
         config = registry.resolve(name)
@@ -176,14 +181,15 @@ def curated_batchable() -> list[str]:
 def alias_targets() -> dict[str, str]:
     """Every alias that floats under batch, and the slug the committed snapshot resolves it to."""
 
-    install_batch_catalog(fetcher=RecordingFetcher(error=httpx.ConnectError("down")))
-    provider = _fresh_provider_class()(api_key="test-key")
-    registry = OpenRouterModelRegistry()
-    return {
-        alias: provider._resolve_batch_model(alias).slug
-        for alias in sorted(registry.list_aliases())
-        if provider._floating_family(alias) is not None
-    }
+    targets = {}
+    registry = OpenRouterModelRegistry(config_path=str(FROZEN_MODELS_PATH))
+    for name in registry.list_models():
+        config = registry.resolve(name)
+        if config is not None and config.batch_family is not None:
+            slug = config.batch_family.select(SNAPSHOT["batch_models"])
+            assert slug is not None, name
+            targets.update(dict.fromkeys(config.batch_family.aliases, slug))
+    return targets
 
 
 CURATED = curated_batchable()

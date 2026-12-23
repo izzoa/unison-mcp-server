@@ -46,7 +46,7 @@ class TestModelThinkingConfig(BaseSimulatorTest):
             return False
 
     def test_flash_model_with_thinking_config(self):
-        """Test that Flash accepts a thinking_mode (a thinking budget is applied since flash supports extended thinking)"""
+        """Test that Flash accepts a thinking_mode (a thinking level is sent since flash supports extended thinking)"""
         self.logger.info("Testing Flash model with thinking configuration...")
 
         try:
@@ -55,8 +55,8 @@ class TestModelThinkingConfig(BaseSimulatorTest):
                 "chat",
                 {
                     "prompt": "What is 3 + 3? Give a quick answer.",
-                    "model": "flash",  # Should resolve to gemini-2.5-flash
-                    "thinking_mode": "high",  # Applied as a thinking budget: flash supports extended thinking
+                    "model": "flash",  # Should resolve to gemini-3.8-flash
+                    "thinking_mode": "high",  # Sent as a thinking level: flash supports extended thinking
                 },
             )
 
@@ -79,8 +79,8 @@ class TestModelThinkingConfig(BaseSimulatorTest):
         test_cases = [
             ("pro", "should work with Pro model"),
             ("flash", "should work with Flash model"),
-            ("gemini-2.5-pro", "should work with full Pro model name"),
-            ("gemini-2.5-flash", "should work with full Flash model name"),
+            ("gemini-4-carbon", "should work with full Pro model name"),
+            ("gemini-3.8-flash", "should work with full Flash model name"),
         ]
 
         success_count = 0

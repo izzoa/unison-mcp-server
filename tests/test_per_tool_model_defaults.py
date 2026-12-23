@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from providers.registry import ModelProviderRegistry, ProviderType, get_default_registry
+from tests.model_test_helpers import is_fast_model
 from tools.analyze import AnalyzeTool
 from tools.chat import ChatTool
 from tools.codereview import CodeReviewTool
@@ -141,7 +142,7 @@ class TestModelSelection:
             # Should return a valid OpenAI model; for fast response prefer fast-tier models
             provider = get_default_registry().get_provider(ProviderType.OPENAI)
             assert provider.validate_model_name(model)
-            assert any(p in model.lower() for p in ("flash", "mini", "lite", "fast", "nano"))
+            assert is_fast_model(model)
 
     def test_fast_response_with_gemini_only(self):
         """Test FAST_RESPONSE prefers flash when only Gemini is available."""
@@ -160,7 +161,7 @@ class TestModelSelection:
             # Gemini should return a valid fast-tier model for fast response
             provider = get_default_registry().get_provider(ProviderType.GOOGLE)
             assert provider.validate_model_name(model)
-            assert any(p in model.lower() for p in ("flash", "mini", "lite", "fast", "nano"))
+            assert is_fast_model(model)
 
     def test_balanced_category_fallback(self):
         """Test BALANCED category uses existing logic."""
@@ -249,9 +250,7 @@ class TestFlexibleModelSelection:
                     caps = provider.get_capabilities(model)
                     assert caps.supports_extended_thinking, f"Expected thinking model for case: {case}, got {model}"
                 elif case["check"] == "fast":
-                    assert any(
-                        p in model.lower() for p in ("flash", "mini", "lite", "fast", "nano")
-                    ), f"Expected fast-tier model for case: {case}, got {model}"
+                    assert is_fast_model(model), f"Expected fast-tier model for case: {case}, got {model}"
 
 
 class TestCustomProviderFallback:

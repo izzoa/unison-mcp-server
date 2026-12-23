@@ -13,6 +13,8 @@ from providers.shared import ProviderType
 from tests.transport_helpers import inject_transport
 from tools.consensus import ConsensusTool
 
+pytestmark = pytest.mark.recorded_models
+
 # Directories for recorded HTTP interactions
 CASSETTE_DIR = Path(__file__).parent / "openai_cassettes"
 CASSETTE_DIR.mkdir(exist_ok=True)
@@ -90,10 +92,6 @@ async def test_consensus_multi_model_consultations(monkeypatch, openai_model):
         for key in keys_to_clear:
             m.delenv(key, raising=False)
 
-        # Ensure we use the built-in OpenAI catalogue rather than leftovers from
-        # other tests that patch OPENAI_MODELS_CONFIG_PATH.
-        m.delenv("OPENAI_MODELS_CONFIG_PATH", raising=False)
-
         # Reset providers/restrictions and register only OpenAI & Gemini for deterministic behavior
         registry = ModelProviderRegistry(config={})
         set_default_registry(registry)
@@ -103,10 +101,6 @@ async def test_consensus_multi_model_consultations(monkeypatch, openai_model):
         from providers.gemini import GeminiModelProvider
         from providers.openai import OpenAIModelProvider
 
-        # Earlier tests may override the OpenAI provider's registry by pointing
-        # OPENAI_MODELS_CONFIG_PATH at fixtures. Force a reload so model
-        # metadata is restored from conf/openai_models.json.
-        OpenAIModelProvider.reload_registry()
         assert openai_model in OpenAIModelProvider.MODEL_CAPABILITIES
 
         registry.register_provider(ProviderType.OPENAI, OpenAIModelProvider)

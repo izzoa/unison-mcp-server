@@ -187,28 +187,17 @@ class TestOpenAIProvider:
         assert provider.organization == "test-org"
         assert provider.get_provider_type() == ProviderType.OPENAI
 
-    def test_get_capabilities_o3(self):
-        """Test getting O3-series model capabilities"""
+    @pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"])
+    def test_get_capabilities_gpt6(self, model):
+        """GPT-6 models think and have a fixed temperature."""
         provider = OpenAIModelProvider(api_key="test-key")
 
-        capabilities = provider.get_capabilities("o3-mini")
+        capabilities = provider.get_capabilities(model)
 
         assert capabilities.provider == ProviderType.OPENAI
         assert provider.validate_model_name(capabilities.model_name)
         assert capabilities.context_window > 0
-        assert not capabilities.supports_extended_thinking
-
-    def test_get_capabilities_o4_mini(self):
-        """Test getting O4-mini model capabilities"""
-        provider = OpenAIModelProvider(api_key="test-key")
-
-        capabilities = provider.get_capabilities("o4-mini")
-
-        assert capabilities.provider == ProviderType.OPENAI
-        assert provider.validate_model_name(capabilities.model_name)
-        assert capabilities.context_window > 0
-        assert not capabilities.supports_extended_thinking
-        # Check temperature constraint is fixed at 1.0
+        assert capabilities.supports_extended_thinking
         assert capabilities.temperature_constraint.value == 1.0
 
     def test_validate_model_names(self):
@@ -220,22 +209,13 @@ class TestOpenAIProvider:
             assert provider.validate_model_name(model_name), f"Canonical model '{model_name}' should be valid"
 
         # Well-known aliases
-        for alias in ["o3min", "o4mini"]:
-            assert is_valid_model(ProviderType.OPENAI, alias) or not provider.validate_model_name(alias)
+        for alias in ["codex", "mini", "nano"]:
+            assert is_valid_model(ProviderType.OPENAI, alias)
+            assert provider.validate_model_name(alias)
 
         # Invalid models
         assert not provider.validate_model_name("gpt-4o")
         assert not provider.validate_model_name("invalid-model")
-
-    def test_openai_models_do_not_support_extended_thinking(self):
-        """OpenAI O-series models should not support extended thinking."""
-        provider = OpenAIModelProvider(api_key="test-key")
-
-        # O-series aliases should not support extended thinking
-        o_series_aliases = ["o3", "o3-mini", "o4-mini"]
-        for alias in o_series_aliases:
-            if provider.validate_model_name(alias):
-                assert not provider.get_capabilities(alias).supports_extended_thinking
 
     def test_gpt52_family_capabilities(self):
         """Ensure GPT-5.2 family models expose correct capability flags."""
@@ -245,11 +225,6 @@ class TestOpenAIProvider:
         assert base.supports_streaming
         assert base.allow_code_generation
 
-        codex = provider.get_capabilities("gpt-5.1-codex")
-        assert not codex.supports_streaming
-        assert codex.use_openai_response_api
-        assert codex.allow_code_generation
-
-        codex_mini = provider.get_capabilities("gpt-5.1-codex-mini")
-        assert codex_mini.supports_streaming
-        assert codex_mini.allow_code_generation
+        pro = provider.get_capabilities("gpt-5.2-pro")
+        assert pro.use_openai_response_api
+        assert pro.allow_code_generation

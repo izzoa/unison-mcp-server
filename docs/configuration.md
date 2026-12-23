@@ -98,7 +98,7 @@ CLAUDE_CLI_TIMEOUT_SECONDS=600
 
 **Default Model Selection:**
 ```env
-# Options: 'auto', 'pro', 'flash', 'gpt5.2', 'gpt5.1-codex', 'gpt5.1-codex-mini', 'o3', 'o3-mini', 'o4-mini', etc.
+# Options: 'auto', 'pro', 'flash', 'codex', 'mini', 'nano', 'gpt5.2', 'grok', etc.
 DEFAULT_MODEL=auto  # Claude picks best model for each task (recommended)
 ```
 
@@ -119,14 +119,14 @@ DEFAULT_MODEL=auto  # Claude picks best model for each task (recommended)
 
   | Provider | Canonical Models | Notable Aliases |
   |----------|-----------------|-----------------|
-  | OpenAI | `gpt-5.2`, `gpt-5.1-codex`, `gpt-5.1-codex-mini`, `gpt-5`, `gpt-5.2-pro`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-codex`, `gpt-4.1`, `o3`, `o3-mini`, `o3-pro`, `o4-mini` | `gpt5.2`, `gpt-5.2`, `5.2`, `gpt5.1-codex`, `codex-5.1`, `codex-mini`, `gpt5`, `gpt5pro`, `mini`, `nano`, `codex`, `o3mini`, `o3pro`, `o4mini` |
-  | Gemini | `gemini-3.1-pro-preview`, `gemini-3-pro-preview`, `gemini-2.5-pro`, `gemini-3-flash-preview`, `gemini-2.5-flash`, `gemini-2.5-flash-lite` | `pro`, `gemini`, `gemini-pro`, `gemini3.1`, `gemini3`, `flash`, `flash2.5`, `flash3`, `flashlite`, `flash-lite` |
+  | OpenAI | `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.2`, `gpt-5.2-pro` | `codex`, `mini`, `codex-mini`, `nano`, `gpt5.2`, `gpt5pro` |
+  | Gemini | `gemini-4-carbon`, `gemini-3.1-pro-preview`, `gemini-3.8-flash`, `gemini-3-flash-preview`, `gemini-3.5-flash-lite` | `pro`, `gemini`, `gemini-pro`, `gemini3.1`, `flash`, `flash3`, `flashlite`, `flash-lite` |
   | Anthropic | `claude-fable-5-1`, `claude-fable-5`, `claude-opus-5-5`, `claude-opus-5`, `claude-opus-4-8`, `claude-sonnet-5-5`, `claude-sonnet-5`, `claude-sonnet-4-6`, `claude-haiku-5-5`, `claude-haiku-4-5` | `fable`, `opus`, `sonnet`, `claude`, `haiku` (newest of each family), `opus5`, `sonnet5`, `fable5`, `opus4`, `sonnet4`, `haiku4` |
-  | X.AI | `grok-4`, `grok-4-1-fast-reasoning` | `grok`, `grok4`, `grok-4.1`, `grok-4.1-fast`, `grok-4.1-fast-reasoning` |
+  | X.AI | `grok-4.7`, `grok-4.3` | `grok`, `grok4.7`, `grok4.3` |
   | OpenRouter | See `conf/openrouter_models.json` for the continually evolving catalogue | e.g., `opus`, `sonnet`, `flash`, `pro`, `mistral` |
   | Custom | User-managed entries such as `llama3.2` | Define your own aliases per entry |
 
-  Latest OpenAI entries (`gpt-5.2`, `gpt-5.1-codex`, `gpt-5.1-codex-mini`, `gpt-5.2-pro`) expose 400K-token contexts with large outputs, reasoning-token support, and multimodal inputs. `gpt-5.1-codex` and `gpt-5.2-pro` are Responses-only with streaming disabled, while the base `gpt-5.2` and Codex mini support streaming along with full code-generation flags. Update your manifests if you run custom deployments so these capability bits stay accurate.
+  The `gpt-6` entries accept 922K input tokens and return up to 128K; OpenAI charges double for input when a request has more than 272K input tokens. `gpt-5.2` and `gpt-5.2-pro` have a 400K-token context. All of them support reasoning and images. `gpt-6.2-sol` and `gpt-5.2-pro` are called through the Responses API. Update your manifests if you run custom deployments so these capability bits stay accurate.
 
   > **Tip:** Copy the JSON file you need, customise it, and point the corresponding `*_MODELS_CONFIG_PATH` environment variable to your version. This lets you enable or disable capabilities (JSON mode, function calling, temperature support, code generation) without editing Python.
 
@@ -213,8 +213,8 @@ The `allow_code_generation` capability enables models to generate complete, prod
 ```env
 # Only applies to Gemini and native Anthropic models that support extended thinking, and to plan models
 # (chatgpt/... and claude-cli/...), which get the closest reasoning level they accept;
-# other providers (OpenAI/GPT-5, X.AI, OpenRouter, custom) ignore thinking_mode.
-# gemini-3-pro-preview upgrades `medium` to `high` automatically.
+# other providers (OpenAI, X.AI, OpenRouter, custom) ignore thinking_mode.
+# gemini-4-carbon, gemini-3.8-flash and gemini-3.5-flash-lite take a thinking level (up to `high`) instead of a budget.
 
 DEFAULT_THINKING_MODE_THINKDEEP=high
 
@@ -224,7 +224,7 @@ DEFAULT_THINKING_MODE_THINKDEEP=high
 #   medium:  33%   - Balanced reasoning
 #   high:    67%   - Complex analysis (recommended for thinkdeep)
 #   max:     100%  - Maximum reasoning depth
-# Example: Gemini 2.5 Pro (32,768 max) gives about 160 / 2.6K / 10.8K / 22K / 32.8K tokens.
+# Example: Gemini 3.1 Pro (32,768 max) gives about 160 / 2.6K / 10.8K / 22K / 32.8K tokens.
 # Adaptive Claude models map the mode to an effort level instead of a token budget.
 ```
 
@@ -237,7 +237,7 @@ Control which models can be used from each provider for cost control, compliance
 # Empty or unset = all models allowed (default)
 
 # OpenAI model restrictions
-OPENAI_ALLOWED_MODELS=gpt-5.1-codex-mini,gpt-5-mini,o3-mini,o4-mini,mini
+OPENAI_ALLOWED_MODELS=mini,nano
 
 # Gemini model restrictions  
 GOOGLE_ALLOWED_MODELS=flash,pro
@@ -246,7 +246,7 @@ GOOGLE_ALLOWED_MODELS=flash,pro
 ANTHROPIC_ALLOWED_MODELS=opus,sonnet,haiku
 
 # X.AI GROK model restrictions
-XAI_ALLOWED_MODELS=grok-4,grok-4.1-fast-reasoning
+XAI_ALLOWED_MODELS=grok-4.7,grok-4.3
 
 # OpenRouter model restrictions (affects models via custom provider)
 OPENROUTER_ALLOWED_MODELS=opus,sonnet,mistral
@@ -260,28 +260,29 @@ CLAUDE_CLI_ALLOWED_MODELS=haiku,sonnet
 
 **Supported Model Names:** The names/aliases listed in the JSON manifests above are the authoritative source. Keep in mind:
 
-- Aliases are case-insensitive and defined per entry (for example, `mini` maps to `gpt-5-mini` by default, while `flash` maps to `gemini-2.5-flash`).
+- Aliases are case-insensitive and defined per entry (for example, `mini` maps to `gpt-6.1-terra` by default, while `flash` maps to `gemini-3.8-flash`).
+- Names of retired models (such as `gpt5`, `o3`, `gemini-2.5-flash` or `grok-4`) are refused with an error that names the replacement. In `*_ALLOWED_MODELS` they allow nothing, and the server log names the replacement at startup. The `retired_models` section of each manifest lists them.
 - When you override the manifest files you can add or remove aliases as needed; restriction policies (`*_ALLOWED_MODELS`) automatically pick up those changes.
 - Models omitted from a manifest fall back to generic capability detection (where supported) and may have limited feature metadata.
 
 **Example Configurations:**
 ```env
 # Cost control - only cheap models
-OPENAI_ALLOWED_MODELS=o4-mini
+OPENAI_ALLOWED_MODELS=nano
 GOOGLE_ALLOWED_MODELS=flash
 
 # High-performance setup
-OPENAI_ALLOWED_MODELS=gpt-5.1-codex,gpt-5.2
+OPENAI_ALLOWED_MODELS=gpt-6.2-sol,gpt-5.2
 GOOGLE_ALLOWED_MODELS=pro
 
 # Single model standardization
-OPENAI_ALLOWED_MODELS=o4-mini
+OPENAI_ALLOWED_MODELS=gpt-6.1-terra
 GOOGLE_ALLOWED_MODELS=pro
 
 # Balanced selection
 GOOGLE_ALLOWED_MODELS=flash,pro
-OPENAI_ALLOWED_MODELS=gpt-5.1-codex-mini,gpt-5-mini,o4-mini
-XAI_ALLOWED_MODELS=grok,grok-4.1-fast-reasoning
+OPENAI_ALLOWED_MODELS=mini,nano
+XAI_ALLOWED_MODELS=grok,grok-4.3
 ```
 
 ### Advanced Configuration
@@ -360,7 +361,7 @@ DEFAULT_MODEL=auto
 GEMINI_API_KEY=your-gemini-key
 OPENAI_API_KEY=your-openai-key
 GOOGLE_ALLOWED_MODELS=flash,pro
-OPENAI_ALLOWED_MODELS=gpt-5.1-codex-mini,gpt-5-mini,o4-mini
+OPENAI_ALLOWED_MODELS=mini,nano
 XAI_API_KEY=your-xai-key
 LOG_LEVEL=DEBUG
 CONVERSATION_TIMEOUT_HOURS=1
@@ -373,7 +374,7 @@ DEFAULT_MODEL=auto
 GEMINI_API_KEY=your-gemini-key
 OPENAI_API_KEY=your-openai-key
 GOOGLE_ALLOWED_MODELS=flash
-OPENAI_ALLOWED_MODELS=gpt-5.1-codex-mini,o4-mini
+OPENAI_ALLOWED_MODELS=nano
 LOG_LEVEL=INFO
 CONVERSATION_TIMEOUT_HOURS=3
 ```

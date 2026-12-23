@@ -28,6 +28,8 @@ from providers.shared import (
     ProviderType,
 )
 
+pytestmark = pytest.mark.frozen_openrouter
+
 OPUS = "anthropic/claude-opus-4.5"  # batch-capable, has aliases
 OPUS_LATEST = "anthropic/claude-opus-5.5"  # what the family alias `opus` means under batch (fixture catalog)
 FLASH = "google/gemini-2.5-flash"  # no batch listing

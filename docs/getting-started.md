@@ -25,11 +25,11 @@ You need at least one API key, a local model, or your own ChatGPT or Claude plan
 **Gemini (Google):**
 - Visit [Google AI Studio](https://makersuite.google.com/app/apikey)
 - Generate an API key
-- **Note**: For Gemini 3.0 / 2.5 Pro, use a paid API key (free tier has limited access)
+- **Note**: Gemini 4 Carbon (`pro`) needs a paid API key
 
 **OpenAI:**
 - Visit [OpenAI Platform](https://platform.openai.com/api-keys)
-- Generate an API key for GPT-5.2, GPT-5.1-Codex, GPT-5, O3 access
+- Generate an API key for GPT-6 and GPT-5.2 access
 
 **Anthropic (Claude):**
 - Visit [Anthropic Console](https://console.anthropic.com/)
@@ -301,7 +301,7 @@ Add your API keys (at least one, unless you use a plan):
 ```env
 # Choose your providers
 GEMINI_API_KEY=your-gemini-api-key-here      # For Gemini models  
-OPENAI_API_KEY=your-openai-api-key-here      # For GPT-5.2, GPT-5.1-Codex, O3
+OPENAI_API_KEY=your-openai-api-key-here      # For GPT-6 and GPT-5.2
 ANTHROPIC_API_KEY=your-anthropic-api-key-here  # For native Claude (Fable, Opus, Sonnet, Haiku)
 XAI_API_KEY=your-xai-api-key-here            # For Grok models
 OPENROUTER_API_KEY=your-openrouter-key       # For multiple models
@@ -515,7 +515,7 @@ DEFAULT_MODEL=auto
 GEMINI_API_KEY=your-key
 OPENAI_API_KEY=your-key
 GOOGLE_ALLOWED_MODELS=flash,pro
-OPENAI_ALLOWED_MODELS=gpt-5.1-codex-mini,gpt-5-mini,o4-mini
+OPENAI_ALLOWED_MODELS=mini,nano
 ```
 
 ### Cost-Optimized Setup
@@ -531,7 +531,7 @@ DEFAULT_MODEL=auto
 GEMINI_API_KEY=your-key
 OPENAI_API_KEY=your-key
 GOOGLE_ALLOWED_MODELS=pro
-OPENAI_ALLOWED_MODELS=gpt-5.1-codex,gpt-5.2
+OPENAI_ALLOWED_MODELS=gpt-6.2-sol,gpt-5.2
 ```
 
 ### Local-First Setup

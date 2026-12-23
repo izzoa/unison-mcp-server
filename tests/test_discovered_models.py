@@ -206,7 +206,7 @@ class TestShippedFile:
         adapter.set_discovered_list(adapter.read_discovered_list(path))
         registry = OpenAIModelRegistry()
         assert [registry.resolve(name).model_name for name in names] == list(names)
-        assert registry.resolve("gpt-5")
+        assert registry.resolve("gpt-5.2")
 
 
 # ----------------------------------------------------------------------
@@ -373,7 +373,7 @@ class TestConfigure:
         assert len(warnings) == 1
         assert "Gemini" in warnings[0] and "'google-genai'" in warnings[0]
         assert registry.get_provider(ProviderType.GOOGLE) is not None
-        assert registry.get_provider_for_model("gemini-2.5-flash").get_provider_type() is ProviderType.GOOGLE
+        assert registry.get_provider_for_model("gemini-3.8-flash").get_provider_type() is ProviderType.GOOGLE
 
 
 class TestListModels:

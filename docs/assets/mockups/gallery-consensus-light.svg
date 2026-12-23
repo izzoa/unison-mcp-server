@@ -23,11 +23,11 @@ Unison synthesizes a recommendation with a concrete trigger condition.</desc>
   <text x="24" y="120" fill="#7287fd">⚖</text>
   <text x="46" y="120" fill="#7287fd">unison · consensus</text>
   <text x="796" y="120" fill="#9ca0b0" text-anchor="end">3 models in parallel</text>
-  <text x="24" y="164" fill="#40a02b">  gpt-5         for postgres</text>
+  <text x="24" y="164" fill="#40a02b">  gpt-6.2-sol   for postgres</text>
   <text x="24" y="186" fill="#4c4f69">                &quot;write throughput will exceed sqlite in ~8wks&quot;</text>
   <text x="24" y="230" fill="#d20f39">  gemini-pro    against postgres</text>
   <text x="24" y="252" fill="#4c4f69">                &quot;ops overhead outweighs current scale needs&quot;</text>
-  <text x="24" y="296" fill="#9ca0b0">  grok-4        neutral</text>
+  <text x="24" y="296" fill="#9ca0b0">  grok-4.7      neutral</text>
   <text x="24" y="318" fill="#4c4f69">                &quot;depends on burst-write patterns, not RPS&quot;</text>
   <text x="24" y="362" fill="#ea76cb">►</text>
   <text x="46" y="362" fill="#ea76cb">synthesis: stay on sqlite. trigger migration when p99 write</text>

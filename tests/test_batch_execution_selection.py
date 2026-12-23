@@ -68,8 +68,12 @@ from tools.shared.exceptions import ToolExecutionError
 from utils import batch_store as bs
 from utils.batch_store import BatchStore
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 OPUS = "anthropic/claude-opus-4.5"  # catalogued with a batch listing, aliases: opus
-BATCHABLE_ALIAS = "gpt5"  # served by native OpenAI (no batch adapter) AND by OpenRouter (batch listing)
+BATCHABLE_ALIAS = "gpt5"  # floats under batch; OpenAI itself no longer offers the model
+NATIVE_AND_BATCHABLE = "gpt5.2"  # served by native OpenAI (no batch adapter) AND by OpenRouter (batch listing)
 NOT_BATCHABLE = "mistral"  # served by OpenRouter, which has no batch listing for it (14.13: `flash` now floats)
 SYNC_ONLY_NATIVE = "flash"  # still served by native Google synchronously; under batch it floats on OpenRouter
 
@@ -883,8 +887,8 @@ class TestBatchAwareProviderSelection:
     def test_an_alias_served_by_a_native_provider_and_openrouter_resolves_to_openrouter_under_batch(self):
         registry = _registry(ProviderType.GOOGLE, ProviderType.OPENAI, ProviderType.OPENROUTER)
 
-        native = registry.get_provider_for_model(BATCHABLE_ALIAS)
-        batching = registry.get_provider_for_model(BATCHABLE_ALIAS, require_batch=True)
+        native = registry.get_provider_for_model(NATIVE_AND_BATCHABLE)
+        batching = registry.get_provider_for_model(NATIVE_AND_BATCHABLE, require_batch=True)
 
         assert native is not None and native.get_provider_type() is ProviderType.OPENAI  # the preferred one
         assert batching is not None and batching.get_provider_type() is ProviderType.OPENROUTER
@@ -893,8 +897,8 @@ class TestBatchAwareProviderSelection:
         registry = _registry(ProviderType.GOOGLE, ProviderType.OPENAI, ProviderType.OPENROUTER)
 
         for model, expected in [
-            (BATCHABLE_ALIAS, ProviderType.OPENAI),
-            ("o3", ProviderType.OPENAI),
+            (NATIVE_AND_BATCHABLE, ProviderType.OPENAI),
+            ("codex", ProviderType.OPENAI),
             (SYNC_ONLY_NATIVE, ProviderType.GOOGLE),
             ("opus", ProviderType.OPENROUTER),
             ("grok", ProviderType.OPENROUTER),
@@ -1236,7 +1240,7 @@ class TestResumptionBypassesBoundaryResolution:
                 "batch_handle": handle,
                 "prompt": "a brand new question",
                 "working_directory_absolute_path": str(tmp_path),
-                "model": "gemini-2.5-flash",
+                "model": "gemini-3.8-flash",
             },
         )
 
@@ -1507,14 +1511,14 @@ class TestStartWorkStillResolvesAtTheBoundary:
         handlers = build_handlers(tool_registry)
 
         result = await handlers.handle_call_tool(
-            "chat", {"prompt": "p", "working_directory_absolute_path": "/tmp", "model": "  gemini-2.5-flash "}
+            "chat", {"prompt": "p", "working_directory_absolute_path": "/tmp", "model": "  gemini-3.8-flash "}
         )
 
         assert result == ["ran"]
         arguments = seen[0]
-        assert arguments["model"] == "gemini-2.5-flash"  # trimmed, nothing else
+        assert arguments["model"] == "gemini-3.8-flash"  # trimmed, nothing else
         context = arguments["_context"]
-        assert context.resolved_model_name == "gemini-2.5-flash" and context.model_context is not None
+        assert context.resolved_model_name == "gemini-3.8-flash" and context.model_context is not None
 
     @pytest.mark.asyncio
     async def test_a_start_work_call_without_a_model_in_auto_mode_is_resolved_to_the_preferred_model(

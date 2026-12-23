@@ -24,6 +24,8 @@ from providers.gemini import GeminiModelProvider
 from providers.registry import ModelProviderRegistry, ProviderType, get_default_registry, set_default_registry
 from tools.chat import ChatTool
 
+pytestmark = pytest.mark.recorded_models
+
 REPLAYS_ROOT = Path(__file__).parent / "gemini_cassettes"
 CASSETTE_DIR = REPLAYS_ROOT / "chat_codegen"
 CASSETTE_PATH = CASSETTE_DIR / "gemini25_pro_calculator" / "mldev.json"

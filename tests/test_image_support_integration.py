@@ -189,10 +189,10 @@ class TestImageSupportIntegration:
             assert "is not available" in result["content"] or "does not support image processing" in result["content"]
 
             # Test that empty/None images always pass regardless of model
-            result = tool._validate_image_limits([], model_context=ModelContext("gemini-2.5-pro"))
+            result = tool._validate_image_limits([], model_context=ModelContext("gemini-4-carbon"))
             assert result is None
 
-            result = tool._validate_image_limits(None, model_context=ModelContext("gemini-2.5-pro"))
+            result = tool._validate_image_limits(None, model_context=ModelContext("gemini-4-carbon"))
             assert result is None
 
         finally:
@@ -216,8 +216,8 @@ class TestImageSupportIntegration:
                 temp_file.write(b"\x00" * (15 * 1024 * 1024))  # 15MB
                 small_image_path = temp_file.name
 
-            # Test with the default model from test environment (gemini-2.5-flash)
-            result = tool._validate_image_limits([small_image_path], ModelContext("gemini-2.5-flash"))
+            # Test with the default model from test environment (gemini-3.8-flash)
+            result = tool._validate_image_limits([small_image_path], ModelContext("gemini-3.8-flash"))
             assert result is None  # Should pass for Gemini models
 
             # Create 150MB image (over typical limits)
@@ -225,7 +225,7 @@ class TestImageSupportIntegration:
                 temp_file.write(b"\x00" * (150 * 1024 * 1024))  # 150MB
                 large_image_path = temp_file.name
 
-            result = tool._validate_image_limits([large_image_path], ModelContext("gemini-2.5-flash"))
+            result = tool._validate_image_limits([large_image_path], ModelContext("gemini-3.8-flash"))
             # Large images should fail validation
             assert result is not None
             assert result["status"] == "error"
@@ -460,11 +460,11 @@ class TestImageSupportIntegration:
         tool = ChatTool()
 
         # Empty list should not fail validation (no need for provider setup)
-        result = tool._validate_image_limits([], ModelContext("gemini-2.5-pro"))
+        result = tool._validate_image_limits([], ModelContext("gemini-4-carbon"))
         assert result is None
 
         # None should not fail validation (no need for provider setup)
-        result = tool._validate_image_limits(None, ModelContext("gemini-2.5-pro"))
+        result = tool._validate_image_limits(None, ModelContext("gemini-4-carbon"))
         assert result is None
 
     @patch("utils.conversation_store.get_storage")

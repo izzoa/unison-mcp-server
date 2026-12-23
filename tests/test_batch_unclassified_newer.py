@@ -27,6 +27,7 @@ from providers.shared.batch_catalog import (
     validate_view,
 )
 from tests.batch_test_helpers import (
+    FROZEN_MODELS_PATH,
     OpenRouterBatchService,
     RecordingFetcher,
     batch_world_factory,
@@ -44,6 +45,9 @@ from tests.test_batch_dynamic_resolution import (
     _entry,
     _outer,
 )
+
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
 
 ARGONS = [f"google/gemini-4-{name}" for name in ("argon", "carbon", "hydrogen", "neon")]
 #: Twelve more distinct codename GPT listings: with the ten the fixture has, gpt5 has twenty-two candidates, which is
@@ -111,7 +115,7 @@ def provider() -> OpenRouterProvider:
 
 
 def all_rules() -> list[BatchFamilyRule]:
-    registry = OpenRouterModelRegistry()
+    registry = OpenRouterModelRegistry(config_path=str(FROZEN_MODELS_PATH))
     rules = []
     for name in registry.list_models():
         config = registry.resolve(name)

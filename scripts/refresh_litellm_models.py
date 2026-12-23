@@ -84,6 +84,14 @@ LITELLM_FIELDS = (
     "supports_json_mode",
 )
 
+# Reviewed limits that LiteLLM's figure must not replace
+KEPT_LIMITS = {
+    # OpenAI's model page: 400,000 tokens in total. LiteLLM lists only the input part (272,000).
+    ("gpt-5.2", "context_window"),
+    # Google caps a normal request at 65,536. LiteLLM lists the 1M that needs background execution.
+    ("gemini-4-carbon", "max_output_tokens"),
+}
+
 
 # ---------------------------------------------------------------------------
 # Fetch
@@ -191,6 +199,8 @@ def merge_provider(
             continue
 
         for field in LITELLM_FIELDS:
+            if (name, field) in KEPT_LIMITS:
+                continue
             new_val = litellm_entry.get(field)
             if new_val is None or new_val == 0 or new_val is False:
                 continue
@@ -239,12 +249,14 @@ class DiscoveredResult:
 
 
 def _reviewed_names() -> dict[str, set[str]]:
-    """The names in the reviewed catalogue of each provider, by LiteLLM's name for the provider."""
+    """The names in the reviewed catalogue of each provider, retired ones too, by LiteLLM's name for the provider."""
     names = {}
     for litellm_provider, conf_file in REVIEWED_CATALOGUES.items():
         path = CONF_DIR / conf_file
-        models = json.loads(path.read_text(encoding="utf-8")).get("models", []) if path.exists() else []
-        names[litellm_provider] = {model["model_name"] for model in models}
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        names[litellm_provider] = {model["model_name"] for model in data.get("models", [])}
+        for retired in data.get("retired_models", []):
+            names[litellm_provider] |= {retired["model_name"], *retired["aliases"]}
     return names
 
 

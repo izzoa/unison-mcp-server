@@ -28,8 +28,11 @@ from providers.shared.batch_catalog import (
     vendor_temperature_range,
 )
 from providers.shared.batch_resolution import derive_capabilities
-from tests.batch_test_helpers import OpenRouterBatchService, fixture_listings
+from tests.batch_test_helpers import FROZEN_MODELS_PATH, FROZEN_SNAPSHOT_PATH, OpenRouterBatchService, fixture_listings
 from utils.model_context import ModelContext
+
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -54,8 +57,8 @@ EXPECTED = {
 def _uncurated_slug_per_vendor() -> dict[str, str]:
     """For each vendor, the first batch slug whose listing names ``temperature`` and that is not a reviewed entry."""
 
-    registry = OpenRouterModelRegistry()
-    snapshot = json.loads((REPO / "conf" / "openrouter_batch_catalog.json").read_text(encoding="utf-8"))
+    registry = OpenRouterModelRegistry(config_path=str(FROZEN_MODELS_PATH))
+    snapshot = json.loads(FROZEN_SNAPSHOT_PATH.read_text(encoding="utf-8"))
     listings = fixture_listings()
     chosen: dict[str, str] = {}
     for slug in sorted(snapshot["batch_models"]):
@@ -130,7 +133,7 @@ class TestTheTable:
             VENDOR_TEMPERATURE_RANGES["qwen"] = (0.0, 2.0)  # type: ignore[index]
 
     def test_the_snapshots_vendors_are_the_thirteen_the_decision_covers(self):
-        snapshot = json.loads((REPO / "conf" / "openrouter_batch_catalog.json").read_text(encoding="utf-8"))
+        snapshot = json.loads(FROZEN_SNAPSHOT_PATH.read_text(encoding="utf-8"))
         assert {slug.partition("/")[0] for slug in snapshot["batch_models"]} == set(EXPECTED)
 
     @pytest.mark.parametrize(("vendor", "expected"), sorted(EXPECTED.items()))

@@ -46,6 +46,8 @@ from providers.shared.batch_catalog import (
 )
 from tests.batch_test_helpers import (
     CATALOG_FIXTURE_PATH,
+    FROZEN_MODELS_PATH,
+    FROZEN_SNAPSHOT_PATH,
     FakeClock,
     FakeProvider,
     FakeRemote,
@@ -67,11 +69,14 @@ from tools.shared.exceptions import ToolExecutionError
 from utils import batch_store as bs
 from utils.batch_execution import build_status_payload, result_message
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 REPO = Path(__file__).resolve().parent.parent
 
 #: The real HTTP fetch, bound at import, before the harness guard (tests/conftest.py) replaces the module attribute.
 real_http_fetch = bc._http_fetch
-SNAPSHOT_PATH = REPO / "conf" / "openrouter_batch_catalog.json"
+SNAPSHOT_PATH = FROZEN_SNAPSHOT_PATH
 
 OPUS_55 = "anthropic/claude-opus-5.5"
 SONNET_55 = "anthropic/claude-sonnet-5.5"
@@ -705,7 +710,9 @@ class TestFullSlugEligibility:
         from tools.listmodels import ListModelsTool
 
         fetcher = install_batch_catalog()
-        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key", "DEFAULT_MODEL": "auto"}, clear=True):
+        env = {"OPENROUTER_API_KEY": "test-key", "DEFAULT_MODEL": "auto"}
+        env["OPENROUTER_MODELS_CONFIG_PATH"] = str(FROZEN_MODELS_PATH)
+        with patch.dict(os.environ, env, clear=True):
             get_default_registry().register_provider(ProviderType.OPENROUTER, OpenRouterProvider)
             result = await ListModelsTool().execute({})
 
@@ -778,7 +785,7 @@ class TestAliasExpansion:
         assert provider._resolve_model_name("flash") == "google/gemini-2.5-flash"
         assert registry.get_provider_for_model("opus").get_provider_type() is ProviderType.OPENROUTER
         assert registry.get_provider_for_model("flash").get_provider_type() is ProviderType.GOOGLE  # native, sync
-        assert registry.get_provider_for_model("gpt5").get_provider_type() is ProviderType.OPENAI
+        assert registry.get_provider_for_model("gpt5.2").get_provider_type() is ProviderType.OPENAI
         assert fetcher.calls == []
 
     def test_gemini_and_flash_under_batch_select_openrouter_where_native_google_cannot_batch(self):
@@ -1087,7 +1094,7 @@ def refresh():
 class TestRefreshScript:
     def test_it_writes_a_sorted_snapshot_and_a_second_identical_run_is_unchanged(self, refresh, tmp_path, capsys):
         target = tmp_path / "snapshot.json"
-        models = REPO / "conf" / "openrouter_models.json"
+        models = FROZEN_MODELS_PATH
         payload = payload_for(["z/last-1", "a/first-1", OPUS_55], extra_ids=["a/plain"])
 
         code = refresh.main([], fetch=lambda: payload, snapshot_path=target, models_path=models, today="2030-01-02")
@@ -1112,16 +1119,14 @@ class TestRefreshScript:
         def failing() -> Any:
             raise httpx.ConnectError("down")
 
-        code = refresh.main(
-            [], fetch=failing, snapshot_path=target, models_path=REPO / "conf" / "openrouter_models.json"
-        )
+        code = refresh.main([], fetch=failing, snapshot_path=target, models_path=FROZEN_MODELS_PATH)
 
         assert code == 1 and target.read_bytes() == before
         assert "ERROR" in capsys.readouterr().err
 
     def test_a_malformed_body_exits_1_and_dry_run_writes_nothing(self, refresh, tmp_path):
         target = tmp_path / "snapshot.json"
-        models = REPO / "conf" / "openrouter_models.json"
+        models = FROZEN_MODELS_PATH
         assert refresh.main([], fetch=lambda: {"error": "x"}, snapshot_path=target, models_path=models) == 1
         assert (
             refresh.main(["--dry-run"], fetch=lambda: payload_for([OPUS_55]), snapshot_path=target, models_path=models)
@@ -1164,7 +1169,7 @@ class TestRefreshScript:
 
     def test_the_committed_catalog_has_no_flag_or_rule_drift_against_the_committed_snapshot(self, refresh):
         slugs = load_snapshot().slugs
-        config = json.loads((REPO / "conf" / "openrouter_models.json").read_text())
+        config = json.loads(FROZEN_MODELS_PATH.read_text())
         flagged = [
             line for line in refresh.drift_report(slugs, config) if "supports_batch" in line or "matches no" in line
         ]
@@ -1176,7 +1181,7 @@ class TestRefreshScript:
             ["--dry-run", "--output-summary", str(summary)],
             fetch=lambda: payload_for([OPUS_55]),
             snapshot_path=tmp_path / "s.json",
-            models_path=REPO / "conf" / "openrouter_models.json",
+            models_path=FROZEN_MODELS_PATH,
         )
         assert "OpenRouter batch catalog refresh" in summary.read_text()
 
@@ -1184,7 +1189,7 @@ class TestRefreshScript:
 
     def test_it_writes_the_capability_view_deterministically_and_small(self, refresh, tmp_path):
         target = tmp_path / "snapshot.json"
-        models = REPO / "conf" / "openrouter_models.json"
+        models = FROZEN_MODELS_PATH
         body = catalog_fixture_payload()
 
         assert refresh.main([], fetch=lambda: body, snapshot_path=target, models_path=models, today="2030-01-02") == 0
@@ -1206,7 +1211,7 @@ class TestRefreshScript:
 
     def test_the_drift_report_names_a_slug_whose_temperature_support_changed(self, refresh, tmp_path, capsys):
         target = tmp_path / "snapshot.json"
-        models = REPO / "conf" / "openrouter_models.json"
+        models = FROZEN_MODELS_PATH
         assert refresh.main([], fetch=catalog_fixture_payload, snapshot_path=target, models_path=models) == 0
         capsys.readouterr()
 
@@ -1229,7 +1234,7 @@ class TestRefreshScript:
         self, refresh, tmp_path, capsys
     ):
         target = tmp_path / "snapshot.json"
-        models = REPO / "conf" / "openrouter_models.json"
+        models = FROZEN_MODELS_PATH
         assert refresh.main([], fetch=catalog_fixture_payload, snapshot_path=target, models_path=models) == 0
         before = target.read_bytes()
         capsys.readouterr()
@@ -1482,15 +1487,13 @@ class TestADegradedBodyNeverEmptiesTheCatalog:
         target.write_text(json.dumps({"batch_models": ["keep/me"]}))
         before = target.read_bytes()
 
-        code = refresh.main(
-            [], fetch=lambda: DEGRADED_BODY, snapshot_path=target, models_path=REPO / "conf" / "openrouter_models.json"
-        )
+        code = refresh.main([], fetch=lambda: DEGRADED_BODY, snapshot_path=target, models_path=FROZEN_MODELS_PATH)
 
         assert code == 1 and target.read_bytes() == before
         assert "no usable ':batch' listing" in capsys.readouterr().err
 
     def test_the_refresh_script_refuses_a_list_that_shrinks_the_snapshot_to_under_half(self, refresh, tmp_path, capsys):
-        models = REPO / "conf" / "openrouter_models.json"
+        models = FROZEN_MODELS_PATH
         target = tmp_path / "snapshot.json"
         full = [f"vendor/model-{n}" for n in range(10)]
         target.write_text(json.dumps({"batch_models": sorted(full)}))

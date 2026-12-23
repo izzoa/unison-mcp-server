@@ -196,7 +196,7 @@ def everything(tmp_path, monkeypatch) -> dict[str, str]:
 
 
 RESTRICTIONS = {
-    "OPENAI_ALLOWED_MODELS": "o4-mini,gpt-5",
+    "OPENAI_ALLOWED_MODELS": "gpt-5.2,gpt-5",
     "GOOGLE_ALLOWED_MODELS": "flash",
     "ANTHROPIC_ALLOWED_MODELS": "opus",
     "XAI_ALLOWED_MODELS": "grok-4",
@@ -236,9 +236,9 @@ def test_the_server_keeps_answering_while_a_library_loads(start, tmp_path):
         "raise ImportError('the stand-in ends here')\n",
         encoding="utf-8",
     )
-    server = start({"OPENAI_API_KEY": "test-key", "DEFAULT_MODEL": "o4-mini"})
+    server = start({"OPENAI_API_KEY": "test-key", "DEFAULT_MODEL": "gpt-5.2"})
     server.initialize()
-    chat = server.call("chat", prompt="Hello", model="o4-mini", working_directory_absolute_path=str(tmp_path))
+    chat = server.call("chat", prompt="Hello", model="gpt-5.2", working_directory_absolute_path=str(tmp_path))
     wait_for(tmp_path / "loading", server)
     listing = server.send("tools/list")
     first = server.answer()

@@ -6,7 +6,7 @@ import pytest
 
 from providers.registry import get_default_registry
 from providers.shared import ProviderType
-from tests.model_test_helpers import is_valid_model
+from tests.model_test_helpers import is_fast_model, is_valid_model
 from tools.models import ToolModelCategory
 
 
@@ -65,7 +65,7 @@ class TestAutoModeProviderSelection:
             caps = provider.get_capabilities(extended_reasoning)
             assert caps.supports_extended_thinking
             assert provider.validate_model_name(fast_response)
-            assert any(p in fast_response.lower() for p in ("flash", "mini", "lite", "fast", "nano"))
+            assert is_fast_model(fast_response)
             assert provider.validate_model_name(balanced)
 
         finally:
@@ -108,7 +108,7 @@ class TestAutoModeProviderSelection:
             caps = provider.get_capabilities(extended_reasoning)
             assert caps.supports_extended_thinking
             assert provider.validate_model_name(fast_response)
-            assert any(p in fast_response.lower() for p in ("flash", "mini", "lite", "fast", "nano"))
+            assert is_fast_model(fast_response)
             assert provider.validate_model_name(balanced)
 
         finally:
@@ -155,7 +155,7 @@ class TestAutoModeProviderSelection:
 
             # Should prefer a Gemini fast-tier model for fast response
             assert provider.validate_model_name(fast_response)
-            assert any(p in fast_response.lower() for p in ("flash", "mini", "lite", "fast", "nano"))
+            assert is_fast_model(fast_response)
 
         finally:
             # Restore original environment
@@ -216,7 +216,7 @@ class TestAutoModeProviderSelection:
             # Set up environment with restrictions
             os.environ["GEMINI_API_KEY"] = "test-key"
             os.environ["OPENAI_API_KEY"] = "test-key"
-            os.environ["OPENAI_ALLOWED_MODELS"] = "o4-mini"  # Only allow o4-mini
+            os.environ["OPENAI_ALLOWED_MODELS"] = "gpt-6.1-terra"  # Only allow gpt-6.1-terra
 
             # Clear restriction service to pick up new restrictions
             import utils.model_restrictions
@@ -234,12 +234,12 @@ class TestAutoModeProviderSelection:
             available_models = get_default_registry().get_available_models(respect_restrictions=True)
 
             # Should include allowed OpenAI model
-            assert "o4-mini" in available_models
-            assert available_models["o4-mini"] == ProviderType.OPENAI
+            assert "gpt-6.1-terra" in available_models
+            assert available_models["gpt-6.1-terra"] == ProviderType.OPENAI
 
             # Should NOT include restricted OpenAI models
-            assert "o3" not in available_models
-            assert "o3-mini" not in available_models
+            assert "codex" not in available_models
+            assert "gpt-6-luna" not in available_models
 
             # Should include Gemini models (no restrictions) -- use provider resolution
             from providers.gemini import GeminiModelProvider
@@ -287,7 +287,7 @@ class TestAutoModeProviderSelection:
             assert gemini_provider.get_provider_type() == ProviderType.GOOGLE
 
             # OpenAI models
-            openai_provider = get_default_registry().get_provider_for_model("o3")
+            openai_provider = get_default_registry().get_provider_for_model("codex")
             assert openai_provider is not None
             assert openai_provider.get_provider_type() == ProviderType.OPENAI
 
@@ -338,7 +338,7 @@ class TestAutoModeProviderSelection:
                 ("flash", ProviderType.GOOGLE),
                 ("pro", ProviderType.GOOGLE),
                 ("mini", ProviderType.OPENAI),
-                ("o3mini", ProviderType.OPENAI),
+                ("nano", ProviderType.OPENAI),
                 ("grok", ProviderType.XAI),
             ]
 

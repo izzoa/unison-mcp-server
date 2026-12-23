@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 from typing import ClassVar
 
-from .registries.base import CapabilityModelRegistry
+from .registries.base import CapabilityModelRegistry, retired_model_message
 from .shared import ModelCapabilities
 
 
@@ -75,6 +75,12 @@ class RegistryBackedProviderMixin:
 
         self._ensure_registry()
         return super().get_all_model_capabilities()
+
+    def explain_retired(self, model_name: str) -> str | None:
+        """Say that ``model_name`` is retired and what replaces it; ``None`` when it is not a retired name."""
+
+        retired = self._registry.get_retired(model_name) if self._registry is not None else None
+        return retired_model_message(model_name, retired) if retired else None
 
     def get_model_registry(self) -> dict[str, ModelCapabilities] | None:
         """Return a copy of the underlying registry map when available."""

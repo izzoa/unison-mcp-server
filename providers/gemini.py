@@ -124,6 +124,38 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
     # Request execution
     # ------------------------------------------------------------------
 
+    def _generation_config(
+        self,
+        capabilities: ModelCapabilities,
+        temperature: float,
+        max_output_tokens: int | None,
+        thinking_mode: str,
+    ):
+        """The settings of one request, reduced to what the model accepts."""
+
+        types = self._library().types
+        config = types.GenerateContentConfig(candidate_count=1)
+        if capabilities.supports_temperature:
+            config.temperature = temperature
+        if max_output_tokens:
+            config.max_output_tokens = max_output_tokens
+        if capabilities.supports_extended_thinking and thinking_mode in self.THINKING_BUDGETS:
+            if capabilities.thinking_levels:
+                level = self._thinking_level(thinking_mode, capabilities.thinking_levels)
+                config.thinking_config = types.ThinkingConfig(thinking_level=level)
+            elif capabilities.max_thinking_tokens > 0:
+                budget = int(capabilities.max_thinking_tokens * self.THINKING_BUDGETS[thinking_mode])
+                config.thinking_config = types.ThinkingConfig(thinking_budget=budget)
+        return config
+
+    @staticmethod
+    def _thinking_level(thinking_mode: str, levels: tuple[str, ...]) -> str:
+        """The level for ``thinking_mode``: its own when the model has it, else the lowest or highest one."""
+
+        if thinking_mode in levels:
+            return thinking_mode
+        return levels[0] if thinking_mode == "minimal" else levels[-1]
+
     def generate_content(
         self,
         prompt: str,
@@ -140,7 +172,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
 
         Args:
             prompt: The main user prompt/query to send to the model
-            model_name: Canonical model name or its alias (e.g., "gemini-2.5-pro", "flash", "pro")
+            model_name: Canonical model name or its alias (e.g., "gemini-4-carbon", "flash", "pro")
             system_prompt: Optional system instructions to prepend to the prompt for context/behavior
             temperature: Sampling temperature, default 1.0; the model's own temperature rule applies (tools accept 0.0-2.0)
             max_output_tokens: Optional maximum number of tokens to generate in the response
@@ -155,7 +187,6 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         self.validate_parameters(model_name, temperature)
         capabilities = self.get_capabilities(model_name)
         max_output_tokens = self._bound_output_tokens(capabilities, max_output_tokens, model_name)
-        capability_map = self.get_all_model_capabilities()
 
         resolved_model_name = self._resolve_model_name(model_name)
 
@@ -187,34 +218,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         # Create contents structure
         contents = [{"parts": parts}]
 
-        # Gemini 3 Pro Preview currently rejects medium thinking budgets; bump to high.
-        effective_thinking_mode = thinking_mode
-        if resolved_model_name == "gemini-3-pro-preview" and thinking_mode == "medium":
-            logger.debug(
-                "Overriding thinking mode 'medium' with 'high' for %s due to launch limitation",
-                resolved_model_name,
-            )
-            effective_thinking_mode = "high"
-
-        # Prepare generation config
-        types = self._library().types
-        generation_config = types.GenerateContentConfig(
-            temperature=temperature,
-            candidate_count=1,
-        )
-
-        # Add max output tokens if specified
-        if max_output_tokens:
-            generation_config.max_output_tokens = max_output_tokens
-
-        # Add thinking configuration for models that support it
-        if capabilities.supports_extended_thinking and effective_thinking_mode in self.THINKING_BUDGETS:
-            # Get model's max thinking tokens and calculate actual budget
-            model_config = capability_map.get(resolved_model_name)
-            if model_config and model_config.max_thinking_tokens > 0:
-                max_thinking_tokens = model_config.max_thinking_tokens
-                actual_thinking_budget = int(max_thinking_tokens * self.THINKING_BUDGETS[effective_thinking_mode])
-                generation_config.thinking_config = types.ThinkingConfig(thinking_budget=actual_thinking_budget)
+        generation_config = self._generation_config(capabilities, temperature, max_output_tokens, thinking_mode)
 
         # Retry logic with progressive delays
         max_retries = 4  # Total of 4 attempts
@@ -303,7 +307,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
                 friendly_name="Gemini",
                 provider=ProviderType.GOOGLE,
                 metadata={
-                    "thinking_mode": effective_thinking_mode if capabilities.supports_extended_thinking else None,
+                    "thinking_mode": thinking_mode if capabilities.supports_extended_thinking else None,
                     "finish_reason": finish_reason_str,
                     "is_blocked_by_safety": is_blocked_by_safety,
                     "safety_feedback": safety_feedback_details,
@@ -344,7 +348,6 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         self.validate_parameters(model_name, temperature)
         capabilities = self.get_capabilities(model_name)
         max_output_tokens = self._bound_output_tokens(capabilities, max_output_tokens, model_name)
-        capability_map = self.get_all_model_capabilities()
         resolved_model_name = self._resolve_model_name(model_name)
 
         # Build contents (same logic as generate_content)
@@ -369,25 +372,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
 
         contents = [{"parts": parts}]
 
-        # Thinking mode override
-        effective_thinking_mode = thinking_mode
-        if resolved_model_name == "gemini-3-pro-preview" and thinking_mode == "medium":
-            effective_thinking_mode = "high"
-
-        types = self._library().types
-        generation_config = types.GenerateContentConfig(
-            temperature=temperature,
-            candidate_count=1,
-        )
-        if max_output_tokens:
-            generation_config.max_output_tokens = max_output_tokens
-
-        if capabilities.supports_extended_thinking and effective_thinking_mode in self.THINKING_BUDGETS:
-            model_config = capability_map.get(resolved_model_name)
-            if model_config and model_config.max_thinking_tokens > 0:
-                max_thinking_tokens = model_config.max_thinking_tokens
-                actual_thinking_budget = int(max_thinking_tokens * self.THINKING_BUDGETS[effective_thinking_mode])
-                generation_config.thinking_config = types.ThinkingConfig(thinking_budget=actual_thinking_budget)
+        generation_config = self._generation_config(capabilities, temperature, max_output_tokens, thinking_mode)
 
         # Circuit breaker: fail fast if the provider is known-down, and record the
         # outcome so streaming failures/successes update breaker health (the

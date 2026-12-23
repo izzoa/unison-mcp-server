@@ -62,7 +62,7 @@ class TestDynamicResolutionIsDocumented:
         text = _read("docs/tools/batch.md")
         # D9: a curated slug keeps its limits but sends only the parameters its listing names
         assert "A curated slug keeps its limits but sends only the parameters its `:batch` listing names" in text
-        assert "`openai/o3`, `o3-mini`, `o4-mini` and `gpt-5.2-pro`" in text and "silently dropped before" in text
+        assert "`openai/gpt-5.2-pro` (which takes no temperature" in text and "silently dropped before" in text
         assert "narrower than a live listing" in text
         assert "keeps its curated entry" not in text  # the stale blanket wording
         # D10: per-vendor range, with the conservative fallback

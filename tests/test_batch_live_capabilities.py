@@ -55,6 +55,9 @@ from tests.test_batch_dynamic_resolution import (
 from tools.shared.exceptions import ToolExecutionError
 from utils.model_context import ModelContext
 
+#: The rules are checked against the OpenRouter data of 2026-11-22, not the shipped files
+pytestmark = pytest.mark.frozen_openrouter
+
 CURATED_OPUS = "anthropic/claude-opus-4.5"
 ANTHROPIC_LISTING_TEMPERATURE = (
     "anthropic/claude-opus-4.6"  # an uncurated Anthropic slug whose batch listing names temperature
