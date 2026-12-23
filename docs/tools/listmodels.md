@@ -31,8 +31,8 @@ The tool returns markdown. For each provider it shows:
 **Models:**
 - Each model with its context window size and description (native providers add a "Supports structured code generation" line where applicable)
 - Aliases (`alias → model`)
-- Models auto-discovered from LiteLLM, listed separately
-- OpenRouter entries as `(score N, <context> context, thinking, batch)`, plus what a family alias resolves to under batch
+- Models auto-discovered from LiteLLM, listed separately for native providers and marked one by one for OpenRouter and custom endpoints, with the date of the list, or `live list` if it was downloaded at start ([more](../configuration.md#model-list))
+- OpenRouter entries as `(score N, <context> context, thinking, batch, auto-discovered)`, plus what a family alias resolves to under batch
 - Custom/local endpoint models
 
 **Summary:**

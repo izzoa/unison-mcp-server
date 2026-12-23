@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from utils.env import get_custom_api_url, get_env
+from utils.env import get_custom_api_url, get_env, get_env_bool
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,19 @@ class ProviderSpec:
     display_name: str
     provider_type: Any  # ProviderType enum value
     provider_class: Any  # Provider class or factory
+    library: str = "openai"  # the client library, loaded on the first request
     is_native: bool = True
+
+
+def _warn_if_library_missing(display_name: str, library: str) -> None:
+    """Say at start that requests will fail. The provider stays registered.
+
+    Without it, its model names would go to another provider, such as OpenRouter, and to another account's bill.
+    """
+    from providers.shared.library_loader import ProviderLibraryError, library_installed
+
+    if not library_installed(library):
+        logger.warning("%s", ProviderLibraryError(library, display_name, "it is not installed"))
 
 
 def configure_providers(registry=None):
@@ -60,6 +72,14 @@ def configure_providers(registry=None):
     from utils.model_restrictions import get_restriction_service
     from utils.subscription_auth import claude, session
 
+    if get_env_bool("UNISON_LIVE_MODEL_LIST"):
+        from providers.litellm_adapter import use_live_list
+
+        if use_live_list():
+            # These registries were built when their modules were imported. All others are built later.
+            for provider_class in (OpenAIModelProvider, GeminiModelProvider, XAIModelProvider):
+                provider_class.reload_registry()
+
     # Log environment variable status for debugging
     logger.debug("Checking environment variables for API keys...")
     api_keys_to_check = [
@@ -76,10 +96,10 @@ def configure_providers(registry=None):
 
     # Standard providers: single-pass validation + registration
     STANDARD_PROVIDERS = [
-        ProviderSpec("GEMINI_API_KEY", "Gemini", ProviderType.GOOGLE, GeminiModelProvider),
+        ProviderSpec("GEMINI_API_KEY", "Gemini", ProviderType.GOOGLE, GeminiModelProvider, "google.genai"),
         ProviderSpec("OPENAI_API_KEY", "OpenAI", ProviderType.OPENAI, OpenAIModelProvider),
         ProviderSpec("XAI_API_KEY", "X.AI (GROK)", ProviderType.XAI, XAIModelProvider),
-        ProviderSpec("ANTHROPIC_API_KEY", "Anthropic", ProviderType.ANTHROPIC, AnthropicModelProvider),
+        ProviderSpec("ANTHROPIC_API_KEY", "Anthropic", ProviderType.ANTHROPIC, AnthropicModelProvider, "anthropic"),
         ProviderSpec("DIAL_API_KEY", "DIAL", ProviderType.DIAL, DIALModelProvider),
     ]
 
@@ -100,6 +120,7 @@ def configure_providers(registry=None):
             registered_providers.append(spec.provider_type.value)
             logger.info(f"{spec.display_name} API key found")
             logger.debug(f"Registered provider: {spec.provider_type.value}")
+            _warn_if_library_missing(spec.display_name, spec.library)
         else:
             if not key:
                 logger.debug(f"{spec.display_name} API key not found in environment")
@@ -121,6 +142,7 @@ def configure_providers(registry=None):
                 registered_providers.append(ProviderType.AZURE.value)
                 logger.info("Azure OpenAI configuration detected")
                 logger.debug(f"Registered provider: {ProviderType.AZURE.value}")
+                _warn_if_library_missing("Azure OpenAI", "openai")
             else:
                 logger.warning(
                     "Azure OpenAI models configuration is empty. Populate conf/azure_models.json or set AZURE_MODELS_CONFIG_PATH."
@@ -159,6 +181,7 @@ def configure_providers(registry=None):
         registry.register_provider(ProviderType.CUSTOM, custom_provider_factory)
         registered_providers.append(ProviderType.CUSTOM.value)
         logger.debug(f"Registered provider: {ProviderType.CUSTOM.value}")
+        _warn_if_library_missing("Custom API", "openai")
 
     # Special case: OpenRouter last (catch-all for everything else)
     openrouter_key = get_env("OPENROUTER_API_KEY")
@@ -170,6 +193,7 @@ def configure_providers(registry=None):
         registered_providers.append(ProviderType.OPENROUTER.value)
         logger.info("OpenRouter API key found - Multiple models available via OpenRouter")
         logger.debug(f"Registered provider: {ProviderType.OPENROUTER.value}")
+        _warn_if_library_missing("OpenRouter", "openai")
     else:
         if not openrouter_key:
             logger.debug("OpenRouter API key not found in environment")

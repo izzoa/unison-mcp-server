@@ -204,6 +204,8 @@ test_simulation_files/
 # Persistent conversation storage (SQLite database, per-project)
 .unison/
 data/
+# Shipped with the package, see providers/litellm_adapter.py
+!providers/data/
 
 # OpenSpec workflow artifacts (local development only)
 openspec/

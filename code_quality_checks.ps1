@@ -271,7 +271,7 @@ if (!$SkipLinting) {
             "utils/observability.py", "utils/json_log_formatter.py", "utils/mcp_context.py",
             "clink/workdir.py", "utils/launch_info.py",
             "utils/subscription_auth/store.py", "utils/subscription_auth/session.py", "utils/subscription_auth/chatgpt.py", "utils/subscription_auth/claude.py", "auth_cli.py",
-            "providers/shared/plan_names.py",
+            "providers/shared/plan_names.py", "providers/shared/library_loader.py", "providers/shared/token_counting.py", "providers/litellm_adapter.py",
             "providers/chatgpt.py", "providers/claude_cli.py", "providers/registries/chatgpt.py", "providers/registries/claude_cli.py", "providers/shared/responses_format.py"
         )
 

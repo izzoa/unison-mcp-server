@@ -40,6 +40,8 @@ services:
       - DEFAULT_THINKING_MODE_THINKDEEP=${DEFAULT_THINKING_MODE_THINKDEEP:-high}
       - DISABLED_TOOLS=${DISABLED_TOOLS}
       - MAX_MCP_OUTPUT_TOKENS=${MAX_MCP_OUTPUT_TOKENS}
+      # A bare name is forwarded only when it is set in your shell or .env
+      - UNISON_LIVE_MODEL_LIST
       
       # Conversation memory (code defaults: 3 hours, 50 turns, when unset)
       # A bare "- NAME" forwards the variable only when it is set in your shell or .env;

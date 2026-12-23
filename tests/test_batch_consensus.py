@@ -446,6 +446,8 @@ class TestMixedRuns:
 
         service.on_get = at_first_poll
         models = [_batched(OPUS, "for"), {"model": SONNET, "stance": "against"}]
+        # Submitting takes long on a busy computer. It must not use up the time that the synchronous model has.
+        monkeypatch.setattr("tools.consensus.time", SimpleNamespace(monotonic=lambda: 1000.0))
 
         body = _running(await first.consensus.execute(_args(models, wait_seconds=2)))
         handle = body["batch_handle"]

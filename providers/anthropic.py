@@ -2,13 +2,12 @@
 
 import base64
 import logging
+import threading
 from collections.abc import Generator
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
     from tools.models import ToolModelCategory
-
-from anthropic import Anthropic
 
 from utils.env import get_env
 from utils.image_utils import validate_image
@@ -17,8 +16,12 @@ from .base import ModelProvider, StreamChunk
 from .registries.anthropic import AnthropicModelRegistry
 from .registry_provider_mixin import RegistryBackedProviderMixin
 from .shared import ModelCapabilities, ModelResponse, ProviderType
+from .shared.library_loader import load_library
 
 logger = logging.getLogger(__name__)
+
+# The class is loaded with the first client (see providers/shared/library_loader.py). A test can put its own here.
+Anthropic: Any = None
 
 # The Messages API rejects extended-thinking budgets below this floor.
 MIN_THINKING_BUDGET = 1024
@@ -68,6 +71,7 @@ class AnthropicModelProvider(RegistryBackedProviderMixin, ModelProvider):
         self._ensure_registry()
         super().__init__(api_key, **kwargs)
         self._client = None
+        self._client_lock = threading.Lock()
         base_url = kwargs.get("base_url") or get_env("ANTHROPIC_API_URL")
         if base_url == "your_anthropic_api_url_here":
             # Template placeholder counts as unset, like CUSTOM_API_URL's.
@@ -87,7 +91,10 @@ class AnthropicModelProvider(RegistryBackedProviderMixin, ModelProvider):
             if self._base_url:
                 client_kwargs["base_url"] = self._base_url
                 logger.debug("Initializing Anthropic client with base_url=%s", self._base_url)
-            self._client = Anthropic(**client_kwargs)
+            client_class = Anthropic if Anthropic is not None else load_library("anthropic", "Anthropic").Anthropic
+            with self._client_lock:
+                if self._client is None:
+                    self._client = client_class(**client_kwargs)
         return self._client
 
     # ------------------------------------------------------------------

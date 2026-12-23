@@ -4,11 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, replace
-
-try:  # pragma: no cover - optional dependency
-    from openai import AzureOpenAI
-except ImportError:  # pragma: no cover
-    AzureOpenAI = None  # type: ignore[assignment]
+from typing import Any
 
 from utils.env import get_env, suppress_env_vars
 
@@ -16,6 +12,10 @@ from .openai import OpenAIModelProvider
 from .openai_compatible import OpenAICompatibleProvider
 from .registries.azure import AzureModelRegistry
 from .shared import ModelCapabilities, ModelResponse, ProviderType, TemperatureConstraint
+from .shared.library_loader import load_library
+
+# The class is loaded with the first client (see providers/shared/library_loader.py). A test can put its own here.
+AzureOpenAI: Any = None
 
 logger = logging.getLogger(__name__)
 
@@ -240,12 +240,12 @@ class AzureOpenAIProvider(OpenAICompatibleProvider):
             # os.environ proxy suppression against concurrent dispatch.
             if self._client is not None:
                 return self._client
-            if AzureOpenAI is None:
-                raise ImportError(
-                    "Azure OpenAI support requires the 'openai' package. Install it with `pip install openai`."
-                )
-
             import httpx
+
+            # Loaded before the proxy variables are removed: that affects the whole process, and loading takes time.
+            client_class = (
+                AzureOpenAI if AzureOpenAI is not None else load_library("openai", self.FRIENDLY_NAME).AzureOpenAI
+            )
 
             proxy_env_vars = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]
 
@@ -272,7 +272,7 @@ class AzureOpenAIProvider(OpenAICompatibleProvider):
                         timeout_config,
                     )
 
-                    self._client = AzureOpenAI(**client_kwargs)
+                    self._client = client_class(**client_kwargs)
 
                 except Exception as exc:
                     logger.error("Failed to create Azure OpenAI client: %s", exc)

@@ -397,7 +397,7 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         """True when ``capabilities`` is the reviewed ``conf/openrouter_models.json`` entry for exactly ``slug``.
 
         An entry the LiteLLM catalogue auto-discovered (``auto_discovered``) is not reviewed: it carries flags
-        inferred for the synchronous path, and which slugs it covers depends on the installed LiteLLM version. It
+        inferred for the synchronous path, and which slugs it covers depends on the list of discovered models in use. It
         must not shadow the slug's own batch listing, so it is treated like no entry at all.
         """
 

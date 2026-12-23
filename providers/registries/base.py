@@ -117,8 +117,8 @@ class CustomModelRegistryBase:
             merged.append(cfg)
 
         # 2. Process LiteLLM-only models (auto-discovered)
-        # Collect existing aliases to avoid conflicts
-        existing_aliases: set[str] = set()
+        # Collect the names that an inferred alias must not take: a duplicate would make the whole catalogue unusable
+        existing_aliases: set[str] = {name.lower() for name in litellm_models}
         for cfg in merged:
             existing_aliases.add(cfg.model_name.lower())
             for alias in cfg.aliases:

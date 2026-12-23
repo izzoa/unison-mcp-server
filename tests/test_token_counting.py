@@ -1,7 +1,106 @@
 """Tests for provider-aware token counting."""
 
+import importlib.util
+import os
+import shutil
+import socket
+import sys
 import warnings
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from providers.shared import token_counting
+from providers.shared.token_counting import count_text_tokens
+
+SAMPLE = "Grüße, 世界 🌍: def foo(a): return a"
+
+
+@pytest.fixture
+def fresh_tokenizers(monkeypatch):
+    """No encoding in use yet, no folder chosen by the user, and no network."""
+
+    monkeypatch.setattr(token_counting, "_encodings", {})
+    monkeypatch.delenv("CUSTOM_TIKTOKEN_CACHE_DIR", raising=False)
+    monkeypatch.setenv("TIKTOKEN_CACHE_DIR", "")
+    monkeypatch.setattr(socket.socket, "connect", lambda *a: pytest.fail("a connection was opened"))
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: pytest.fail("a host was looked up"))
+
+
+@pytest.fixture
+def forgotten_by_tiktoken(monkeypatch):
+    """tiktoken must read its files again. That takes a second, so only the tests about the files do it."""
+
+    import tiktoken.registry
+
+    monkeypatch.setattr(tiktoken.registry, "ENCODINGS", {})
+
+
+class TestLocalTokenizers:
+    @pytest.mark.parametrize(
+        "model, encoding",
+        [
+            ("gpt-4", "cl100k_base"),
+            ("gpt-5-mini", "o200k_base"),
+            ("gpt-oss-120b", "o200k_base"),
+            ("gemini-2.5-pro", "cl100k_base"),
+            ("claude-fable-5", "cl100k_base"),
+            ("nobody/unknown-model", "cl100k_base"),
+            ("text-davinci-003", "cl100k_base"),  # its own encoding is not in use
+        ],
+    )
+    def test_encoding_per_model(self, fresh_tokenizers, model, encoding):
+        import tiktoken
+
+        count = count_text_tokens(SAMPLE, model)
+        assert count == len(tiktoken.get_encoding(encoding).encode(SAMPLE))
+        assert list(token_counting._encodings) == [encoding]
+
+    def test_the_two_encodings_are_told_apart(self, fresh_tokenizers):
+        assert count_text_tokens(SAMPLE, "gpt-4") != count_text_tokens(SAMPLE, "gpt-5")
+
+    @pytest.mark.parametrize("model", ["gpt-4", "gpt-5", "gpt-oss-120b"])
+    def test_reserved_markers_are_ordinary_text(self, fresh_tokenizers, model):
+        assert count_text_tokens("<|endoftext|>", model) > 1
+
+    @pytest.mark.parametrize("folder", ["empty", "missing", "damaged"])
+    def test_without_usable_files_nothing_is_downloaded(self, fresh_tokenizers, monkeypatch, tmp_path, folder):
+        chosen = tmp_path / folder
+        if folder != "missing":
+            chosen.mkdir()
+        damaged = chosen / token_counting._ENCODING_FILES["cl100k_base"][0]
+        if folder == "damaged":
+            damaged.write_bytes(b"not a tokenizer")
+        monkeypatch.setenv("TIKTOKEN_CACHE_DIR", str(chosen))
+        assert count_text_tokens("Hello, world!", "gpt-4") is None
+        assert damaged.exists() is (folder == "damaged")  # tiktoken would have deleted it
+
+    def test_without_the_package_that_ships_the_files(self, fresh_tokenizers, monkeypatch):
+        monkeypatch.setattr(token_counting, "_bundled_tokenizer_dir", lambda: None)
+        assert count_text_tokens("Hello, world!", "gpt-4") is None
+
+    @pytest.mark.parametrize("name", ["TIKTOKEN_CACHE_DIR", "CUSTOM_TIKTOKEN_CACHE_DIR"])
+    def test_a_folder_set_by_the_user_is_used(
+        self, fresh_tokenizers, forgotten_by_tiktoken, monkeypatch, tmp_path, name
+    ):
+        filename = token_counting._ENCODING_FILES["cl100k_base"][0]
+        shutil.copy(token_counting._bundled_tokenizer_dir() / filename, tmp_path / filename)
+        monkeypatch.setattr(token_counting, "_bundled_tokenizer_dir", lambda: pytest.fail("the other folder was used"))
+        monkeypatch.setenv(name, str(tmp_path))
+        assert count_text_tokens("Hello, world!", "gpt-4") == 4
+        assert os.environ["TIKTOKEN_CACHE_DIR"] == str(tmp_path)
+
+    def test_the_installed_litellm_has_the_files_and_is_not_loaded(
+        self, fresh_tokenizers, forgotten_by_tiktoken, monkeypatch
+    ):
+        for name in [name for name in sys.modules if name.partition(".")[0] == "litellm"]:
+            monkeypatch.delitem(sys.modules, name)
+        folder = token_counting._bundled_tokenizer_dir()
+        assert folder is not None, "litellm moved its tokenizer files"
+        assert importlib.util.find_spec("litellm") is not None
+        assert all((folder / filename).is_file() for filename, _ in token_counting._ENCODING_FILES.values())
+        assert count_text_tokens("Hello, world!", "gpt-5") == 4
+        assert "litellm" not in sys.modules
 
 
 class TestModelProviderCountTokens:
@@ -29,12 +128,14 @@ class TestModelProviderCountTokens:
         provider = self._make_provider()
         assert provider.count_tokens("", "test-model") == 0
 
-    def test_litellm_fallback(self):
+    def test_known_text(self):
         provider = self._make_provider()
-        with patch.dict("sys.modules", {"litellm": MagicMock(token_counter=Mock(return_value=42))}):
-            # Need to reimport since litellm is imported inside the function
-            result = provider.count_tokens("hello world", "test-model")
-        assert result >= 1  # Either litellm or heuristic produces a positive int
+        assert provider.count_tokens("Hello, world!", "test-model") == 4
+
+    def test_text_length_is_used_without_a_tokenizer(self, monkeypatch):
+        provider = self._make_provider()
+        monkeypatch.setattr("providers.base.count_text_tokens", lambda text, model: None)
+        assert provider.count_tokens("Hello world, this is prose text.", "test-model") == 8
 
     def test_heuristic_fallback_prose(self):
         provider = self._make_provider()
@@ -54,7 +155,7 @@ class TestModelProviderCountTokens:
 
 
 class TestOpenAICompatibleCountTokens:
-    """Test OpenAICompatibleProvider.count_tokens() with encoding cache."""
+    """Test OpenAICompatibleProvider.count_tokens()."""
 
     def test_tiktoken_returns_correct_count(self):
         """Test that tiktoken produces a reasonable token count for known text."""
@@ -67,18 +168,15 @@ class TestOpenAICompatibleCountTokens:
 
         provider = TestProvider.__new__(TestProvider)
         provider._supported_models = {"gpt-4": "gpt-4"}
-        TestProvider._encoding_cache = {}
 
-        result = provider.count_tokens("Hello, world!", "gpt-4")
-        assert isinstance(result, int)
-        assert result >= 1
+        assert provider.count_tokens("Hello, world!", "gpt-4") == 4
 
 
 class TestGeminiCountTokens:
     """Test GeminiModelProvider.count_tokens()."""
 
     def test_gemini_count_tokens_returns_int(self):
-        """Test that Gemini provider produces a token count (via litellm or fallback)."""
+        """Test that Gemini provider produces a token count."""
         from providers.gemini import GeminiModelProvider
 
         provider = GeminiModelProvider.__new__(GeminiModelProvider)

@@ -2,14 +2,12 @@
 
 import base64
 import logging
+import threading
 from collections.abc import Generator
 from typing import TYPE_CHECKING, ClassVar
 
 if TYPE_CHECKING:
     from tools.models import ToolModelCategory
-
-from google import genai
-from google.genai import types
 
 from utils.env import get_env
 from utils.image_utils import validate_image
@@ -18,13 +16,7 @@ from .base import ModelProvider, StreamChunk
 from .registries.gemini import GeminiModelRegistry
 from .registry_provider_mixin import RegistryBackedProviderMixin
 from .shared import ModelCapabilities, ModelResponse, ProviderType
-
-try:
-    from google.api_core.exceptions import DeadlineExceeded, InternalServerError, ServiceUnavailable
-
-    _GEMINI_RETRYABLE_EXCEPTIONS = (ServiceUnavailable, DeadlineExceeded, InternalServerError)
-except ImportError:
-    _GEMINI_RETRYABLE_EXCEPTIONS = ()
+from .shared.library_loader import load_library, loaded_class
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +47,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         self._ensure_registry()
         super().__init__(api_key, **kwargs)
         self._client = None
-        self._token_counters = {}  # Cache for token counting
+        self._client_lock = threading.Lock()
         self._base_url = kwargs.get("base_url", None)  # Optional custom endpoint
         self._timeout_override = self._resolve_http_timeout()
         self._invalidate_capability_cache()
@@ -70,25 +62,38 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
 
     @property
     def client(self):
-        """Lazy initialization of Gemini client."""
-        if self._client is None:
-            http_options_kwargs: dict[str, object] = {}
-            if self._base_url:
-                http_options_kwargs["base_url"] = self._base_url
-            if self._timeout_override is not None:
-                http_options_kwargs["timeout"] = self._timeout_override
+        """The Gemini client, built once when the first request needs it.
 
-            if http_options_kwargs:
-                http_options = types.HttpOptions(**http_options_kwargs)
-                logger.debug(
-                    "Initializing Gemini client with options: base_url=%s timeout=%s",
-                    http_options_kwargs.get("base_url"),
-                    http_options_kwargs.get("timeout"),
-                )
-                self._client = genai.Client(api_key=self.api_key, http_options=http_options)
-            else:
-                self._client = genai.Client(api_key=self.api_key)
+        Only one may ever be built: a replaced client closes its connections when it is freed, also while another
+        request is still using them.
+        """
+        if self._client is None:
+            genai = self._library()  # before the lock is taken: loading takes time
+            with self._client_lock:
+                if self._client is None:
+                    self._client = self._build_client(genai)
         return self._client
+
+    def _build_client(self, genai):
+        http_options_kwargs: dict[str, object] = {}
+        if self._base_url:
+            http_options_kwargs["base_url"] = self._base_url
+        if self._timeout_override is not None:
+            http_options_kwargs["timeout"] = self._timeout_override
+
+        if not http_options_kwargs:
+            return genai.Client(api_key=self.api_key)
+        logger.debug(
+            "Initializing Gemini client with options: base_url=%s timeout=%s",
+            http_options_kwargs.get("base_url"),
+            http_options_kwargs.get("timeout"),
+        )
+        return genai.Client(api_key=self.api_key, http_options=genai.types.HttpOptions(**http_options_kwargs))
+
+    @staticmethod
+    def _library():
+        """The Google SDK, loaded on first use (see providers/shared/library_loader.py)."""
+        return load_library("google.genai", "Gemini")
 
     def _resolve_http_timeout(self) -> float | None:
         """Compute timeout override from shared custom timeout environment variables."""
@@ -192,6 +197,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
             effective_thinking_mode = "high"
 
         # Prepare generation config
+        types = self._library().types
         generation_config = types.GenerateContentConfig(
             temperature=temperature,
             candidate_count=1,
@@ -368,6 +374,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         if resolved_model_name == "gemini-3-pro-preview" and thinking_mode == "medium":
             effective_thinking_mode = "high"
 
+        types = self._library().types
         generation_config = types.GenerateContentConfig(
             temperature=temperature,
             candidate_count=1,
@@ -444,18 +451,6 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
     def get_provider_type(self) -> ProviderType:
         """Get the provider type."""
         return ProviderType.GOOGLE
-
-    def count_tokens(self, text: str, model_name: str) -> int:
-        """Count tokens using litellm for Gemini models, falling back to base class."""
-        resolved_model = self._resolve_model_name(model_name)
-        try:
-            import litellm
-
-            count = litellm.token_counter(model=f"gemini/{resolved_model}", text=text)
-            return count
-        except Exception:
-            pass
-        return super().count_tokens(text, model_name)
 
     def _extract_usage(self, response) -> dict[str, int]:
         """Extract token usage from Gemini response."""
@@ -554,8 +549,10 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
             return True
 
         # Tier 1: Gemini SDK exception classes
-        if _GEMINI_RETRYABLE_EXCEPTIONS and isinstance(error, _GEMINI_RETRYABLE_EXCEPTIONS):
-            return True
+        for error_name in ("ServiceUnavailable", "DeadlineExceeded", "InternalServerError"):
+            error_class = loaded_class("google.api_core.exceptions", error_name)
+            if error_class is not None and isinstance(error, error_class):
+                return True
 
         # Delegate to base class three-tier classification
         return super()._is_error_retryable(error)

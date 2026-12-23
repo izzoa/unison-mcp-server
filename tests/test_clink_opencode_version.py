@@ -14,6 +14,7 @@ import os
 import shutil
 import signal
 import subprocess
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -167,7 +168,9 @@ async def test_binary_change_triggers_a_new_probe(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.asyncio
 async def test_probe_does_not_stall_other_coroutines(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     binary = str(_fake_binary(tmp_path))
-    monkeypatch.setattr(oc, "_probe_opencode_version", lambda _path: time.sleep(0.4) or "2.2.0")
+    others_ran = threading.Event()
+    in_time = []
+    monkeypatch.setattr(oc, "_probe_opencode_version", lambda _path: in_time.append(others_ran.wait(30)) or "2.2.0")
     ticks = 0
 
     async def ticker() -> None:
@@ -175,12 +178,14 @@ async def test_probe_does_not_stall_other_coroutines(monkeypatch: pytest.MonkeyP
         while True:
             await asyncio.sleep(0.01)
             ticks += 1
+            if ticks == 10:
+                others_ran.set()
 
     task = asyncio.create_task(ticker())
     await oc._detect_version(binary)
     task.cancel()
 
-    assert ticks >= 10  # a blocking probe would have allowed none
+    assert in_time == [True]  # a blocking probe would wait in vain
 
 
 @pytest.mark.asyncio

@@ -150,6 +150,10 @@ $script:LOG_DIR = "logs"
 $script:LOG_FILE = "mcp_server.log"
 $script:LegacyServerNames = @("zen", "zen-mcp", "zen-mcp-server", "zen_mcp", "zen_mcp_server", "pal", "pal-mcp", "pal-mcp-server", "pal_mcp", "pal_mcp_server")
 
+# Settings that every client passes on to the server when they are set in the shell, also when .env holds other
+# settings. Keep this list the same as ALWAYS_FORWARDED_SETTINGS in run-server.sh.
+$script:AlwaysForwardedSettings = @("UNISON_LIVE_MODEL_LIST")
+
 # ----------------------------------------------------------------------------
 # Utility Functions
 # ----------------------------------------------------------------------------
@@ -1357,6 +1361,19 @@ $script:DockerMcpConfig = @{
     type    = "stdio"
 }
 
+# The settings from $script:AlwaysForwardedSettings that are set in the shell. A name that .env mentions is left out:
+# the server reads .env itself, and .env wins.
+function Get-ForwardedSettings {
+    $settings = [ordered]@{}
+    foreach ($name in $script:AlwaysForwardedSettings) {
+        $pattern = "^\s*(export\s+)?$name\s*="
+        if ((Test-Path ".env") -and (Select-String -Path ".env" -Pattern $pattern -CaseSensitive -Quiet)) { continue }
+        $value = [Environment]::GetEnvironmentVariable($name, "Process")
+        if (![string]::IsNullOrWhiteSpace($value)) { $settings[$name] = $value }
+    }
+    return $settings
+}
+
 # Generate Docker MCP configuration using docker run (recommended for all clients)
 function Get-DockerMcpConfigRun {
     param([string]$ServerPath)
@@ -1364,9 +1381,11 @@ function Get-DockerMcpConfigRun {
     $scriptDir = Split-Path $ServerPath -Parent
     $envFile = Join-Path $scriptDir ".env"
     
+    $forwarded = @((Get-ForwardedSettings).GetEnumerator() | ForEach-Object { "-e"; "$($_.Key)=$($_.Value)" })
+
     return @{
         command = "docker"
-        args    = @("run", "--rm", "-i", "--env-file", $envFile, "unison-mcp-server:latest", "python", "server.py")
+        args    = @("run", "--rm", "-i", "--env-file", $envFile) + $forwarded + @("unison-mcp-server:latest", "python", "server.py")
         type    = "stdio"
     }
 }
@@ -1374,11 +1393,14 @@ function Get-DockerMcpConfigRun {
 # Generate Python MCP configuration
 function Get-PythonMcpConfig {
     param([string]$PythonPath, [string]$ServerPath)
-    return @{
+    $config = @{
         command = $PythonPath
         args    = @($ServerPath)
         type    = "stdio"
     }
+    $forwarded = Get-ForwardedSettings
+    if ($forwarded.Count -gt 0) { $config['env'] = $forwarded }
+    return $config
 }
 
 # Check if client uses mcp.json format with servers structure
@@ -1894,7 +1916,9 @@ function Test-ClaudeCliIntegration {
         # run-server.sh registers automatically, and setup that leaves an
         # unexecuted command on screen is not equivalent to setup that works.
         Write-Info "Registering unison server with Claude CLI..."
-        claude mcp add -s user unison $PythonPath $ServerPath 2>$null | Out-Null
+        # The options come first: "claude mcp add" reads every value after -e as another setting until the next option.
+        $settingArgs = @((Get-ForwardedSettings).GetEnumerator() | ForEach-Object { "-e"; "$($_.Key)=$($_.Value)" })
+        claude mcp add @settingArgs -s user unison $PythonPath $ServerPath 2>$null | Out-Null
 
         if ($LASTEXITCODE -eq 0) {
             Write-Success "Registered unison server with Claude CLI"
@@ -1924,27 +1948,39 @@ function Test-GeminiCliIntegration {
         return
     }
 
-    # Load existing config
-    $config = @{}
+    # Load existing config. ConvertFrom-Json returns an object, not a dictionary: replacing it would lose the
+    # person's other settings.
+    $config = $null
     $configContent = Get-Content $geminiConfig -Raw -ErrorAction SilentlyContinue
     if ($configContent) {
-        try { $config = $configContent | ConvertFrom-Json -ErrorAction Stop } catch { $config = @{} }
+        try { $config = $configContent | ConvertFrom-Json -ErrorAction Stop } catch { $config = $null }
     }
-    if ($null -eq $config -or $config -isnot [System.Collections.IDictionary]) {
-        $config = @{}
+    if ($config -isnot [System.Management.Automation.PSCustomObject]) {
+        $config = New-Object PSObject
     }
 
-    if (-not $config.mcpServers -or $config.mcpServers -isnot [System.Collections.IDictionary]) {
-        $config.mcpServers = [ordered]@{}
+    if ($config.mcpServers -isnot [System.Management.Automation.PSCustomObject]) {
+        $config | Add-Member -MemberType NoteProperty -Name "mcpServers" -Value (New-Object PSObject) -Force
     }
 
     $legacyRemoved = Remove-LegacyServerKeys $config.mcpServers
     $palConfig = $config.mcpServers.unison
+    if ($palConfig -isnot [System.Management.Automation.PSCustomObject]) { $palConfig = $null }
     $needsWrite = $legacyRemoved
 
     if ($palConfig) {
         if ($palConfig.command -ne $palWrapper) {
-            $palConfig.command = $palWrapper
+            # Add-Member -Force also works when the property does not exist yet; an assignment would stop the script
+            $palConfig | Add-Member -MemberType NoteProperty -Name "command" -Value $palWrapper -Force
+            $forwarded = Get-ForwardedSettings
+            if ($forwarded.Count -gt 0) {
+                if ($palConfig.env -isnot [System.Management.Automation.PSCustomObject]) {
+                    $palConfig | Add-Member -MemberType NoteProperty -Name "env" -Value (New-Object PSObject) -Force
+                }
+                foreach ($name in $forwarded.Keys) {
+                    $palConfig.env | Add-Member -MemberType NoteProperty -Name $name -Value $forwarded[$name] -Force
+                }
+            }
             $needsWrite = $true
         }
 
@@ -2003,15 +2039,12 @@ if exist ".unison_venv\Scripts\python.exe" (
         # Create backup with retention management
         $backupPath = Manage-ConfigBackups $geminiConfig
         
-        # Ensure mcpServers exists
-        if (-not $config.mcpServers -or $config.mcpServers -isnot [System.Collections.IDictionary]) {
-            $config.mcpServers = [ordered]@{}
-        }
-        
         # Add unison server
         $palConfig = @{
             command = $palWrapper
         }
+        $forwarded = Get-ForwardedSettings
+        if ($forwarded.Count -gt 0) { $palConfig['env'] = $forwarded }
         
         $config.mcpServers | Add-Member -MemberType NoteProperty -Name "unison" -Value $palConfig -Force
         
@@ -2198,6 +2231,9 @@ function Test-QwenCliIntegration {
         }
     }
 
+    $forwarded = Get-ForwardedSettings
+    foreach ($key in $forwarded.Keys) { $envMap[$key] = $forwarded[$key] }
+
     if ($configStatus -eq "match") {
         Write-Success "Qwen CLI already configured for unison server"
         return
@@ -2375,6 +2411,10 @@ function Test-CodexCliIntegration {
                 $envLines += "$key = `"$escapedValue`""
             }
         }
+    }
+    foreach ($entry in (Get-ForwardedSettings).GetEnumerator()) {
+        $escapedValue = $entry.Value -replace '\\', '\\' -replace '"', '\"'
+        $envLines += "$($entry.Key) = `"$escapedValue`""
     }
     if ($envLines.Count -gt 0) {
         $block += ""

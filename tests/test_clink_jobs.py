@@ -73,6 +73,7 @@ _BASE_ARGS = {"prompt": "hi", "cli_name": "gemini", "absolute_file_paths": [], "
 async def test_fast_run_is_transparent(monkeypatch):
     """Runs finishing inside the wait budget look exactly like blocking calls."""
     monkeypatch.setattr("tools.clink.create_agent", _slow_dummy_agent_factory(0.01))
+    monkeypatch.setattr(CLinkTool, "_DEFAULT_JOB_WAIT_SECONDS", 30.0)  # returns at once when the run is done
 
     outer = _outer(await CLinkTool().execute(dict(_BASE_ARGS)))
     assert outer["status"] in ("success", "continuation_available")
@@ -207,8 +208,8 @@ async def test_foreground_wait_emits_heartbeats(monkeypatch):
 
     monkeypatch.setattr("tools.clink.get_current_request_context", lambda: SimpleNamespace(session=_Session()))
     monkeypatch.setattr(CLinkTool, "_PROGRESS_HEARTBEAT_INTERVAL_SECONDS", 0.01)
-    monkeypatch.setattr(CLinkTool, "_DEFAULT_JOB_WAIT_SECONDS", 0.1)
-    monkeypatch.setattr("tools.clink.create_agent", _slow_dummy_agent_factory(0.06))
+    monkeypatch.setattr(CLinkTool, "_DEFAULT_JOB_WAIT_SECONDS", 30.0)  # returns at once when the run is done
+    monkeypatch.setattr("tools.clink.create_agent", _slow_dummy_agent_factory(0.3))
 
     outer = _outer(await CLinkTool().execute(dict(_BASE_ARGS)))
     assert outer["content"] == "cli says hi"

@@ -130,6 +130,27 @@ DEFAULT_MODEL=auto  # Claude picks best model for each task (recommended)
 
   > **Tip:** Copy the JSON file you need, customise it, and point the corresponding `*_MODELS_CONFIG_PATH` environment variable to your version. This lets you enable or disable capabilities (JSON mode, function calling, temperature support, code generation) without editing Python.
 
+### Model List
+
+Besides the reviewed catalogues in `conf/`, Unison offers the chat models that LiteLLM lists for OpenAI, Gemini, X.AI, OpenRouter and custom (Ollama) endpoints. Azure models need a deployment name, so only those in your Azure catalogue are offered. `listmodels` marks them as auto-discovered and shows the date of the list. The list ships with Unison, so new models arrive with a new Unison version.
+
+```env
+# true: download LiteLLM's current list at each start instead of using the shipped one. Default: false
+UNISON_LIVE_MODEL_LIST=false
+```
+
+- The download comes from GitHub and delays the start by 5 seconds at most. If it fails, takes longer or is incomplete, the server uses the shipped list and logs a warning.
+- Put the setting in `.env`. The server reads that file itself, so the setting also reaches a client that is already configured. The setup scripts pass a value from your shell only to the client entries that they create or rewrite.
+- `LITELLM_LOCAL_MODEL_COST_MAP` no longer has an effect, because Unison no longer loads the `litellm` package.
+
+To refresh the shipped list yourself in a checkout of this repository:
+
+```bash
+python scripts/refresh_litellm_models.py
+```
+
+The script updates `providers/data/litellm_discovered_models.json`, `conf/litellm_published_limits.json` and the limits of models that are already in the reviewed catalogues. It never adds a model to a reviewed catalogue. Its exit code is 0 after a change, 2 if nothing changed and 1 after an error. `--dry-run` shows the changes without writing them.
+
 ### Code Generation Capability
 
 **`allow_code_generation` Flag:**

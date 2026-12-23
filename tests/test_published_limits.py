@@ -669,19 +669,11 @@ class TestBuildExtract:
         spec.loader.exec_module(module)
         target = tmp_path / "extract.json"
 
-        assert module.refresh_published_limits(self.CATALOG, fetched_at="2026-11-22", path=target) is True
-        first = target.read_bytes()
-        assert module.refresh_published_limits(self.CATALOG, fetched_at="2099-01-01", path=target) is False
-        assert target.read_bytes() == first  # an unchanged catalog leaves the file (and the weekly PR) alone
+        first = module.published_limits_text(self.CATALOG, fetched_at="2026-11-22", path=target)
+        module.replace_files({target: first})
+        # an unchanged catalog leaves the file (and the weekly PR) alone
+        assert module.published_limits_text(self.CATALOG, fetched_at="2099-01-01", path=target) is None
         assert json.loads(first)["entries"] == pl.build_extract(self.CATALOG, fetched_at="x")["entries"]
         changed = dict(self.CATALOG, gpt_new={"litellm_provider": "openai", "mode": "chat", "max_output_tokens": 4096})
-        assert module.refresh_published_limits(changed, fetched_at="2026-11-29", path=target) is True
+        module.replace_files({target: module.published_limits_text(changed, fetched_at="2026-11-29", path=target)})
         PublishedIndex.from_path(target)  # what the script wrote is what the loader reads
-
-
-def test_the_suite_never_lets_litellm_fetch_its_model_map_at_import():
-    """Importing ``litellm`` fetches its map from GitHub unless this is set; the conftest sets it before any import."""
-
-    import os
-
-    assert os.environ.get("LITELLM_LOCAL_MODEL_COST_MAP", "").lower() == "true"

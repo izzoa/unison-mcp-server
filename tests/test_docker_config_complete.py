@@ -240,7 +240,7 @@ class TestDockerBatchAndEnvConsistency:
 
     PROJECT_ROOT = Path(__file__).parent.parent
     # Variables .env.example documents that the container must be able to receive.
-    FORWARDED_PREFIXES = ("BATCH_", "OPENROUTER_BATCH_", "STORAGE_", "CLINK_", "CIRCUIT_")
+    FORWARDED_PREFIXES = ("BATCH_", "OPENROUTER_BATCH_", "STORAGE_", "CLINK_", "CIRCUIT_", "UNISON_LIVE_MODEL_LIST")
 
     def _compose(self):
         import yaml
@@ -256,6 +256,17 @@ class TestDockerBatchAndEnvConsistency:
         service = compose["services"]["unison-mcp"]
         assert "unison-mcp-data:/app/.unison" in service["volumes"]
         assert "unison-mcp-data" in compose["volumes"]
+
+    def test_no_volume_hides_the_shipped_model_list(self):
+        """Docker fills a named volume only while it is empty, so a file below one never reaches an upgraded install."""
+        from pathlib import PurePosixPath
+
+        from providers.litellm_adapter import DISCOVERED_MODELS_PATH
+
+        inside = PurePosixPath("/app") / DISCOVERED_MODELS_PATH.relative_to(self.PROJECT_ROOT.resolve()).as_posix()
+        for volume in self._compose()["services"]["unison-mcp"]["volumes"]:
+            target = PurePosixPath(volume.split(":")[1])
+            assert target not in inside.parents, f"{volume} covers {inside}"
 
     def test_compose_defaults_batch_store_into_the_volume(self):
         env = self._compose()["services"]["unison-mcp"]["environment"]
@@ -279,6 +290,7 @@ class TestDockerBatchAndEnvConsistency:
             if match and match.group(1).startswith(self.FORWARDED_PREFIXES):
                 documented.add(match.group(1))
         assert documented, "expected .env.example to document batch/storage/clink/circuit variables"
+        assert "UNISON_LIVE_MODEL_LIST" in documented
         missing = documented - self._compose_env_names()
         assert not missing, f"docker-compose.yml does not forward: {sorted(missing)}"
 

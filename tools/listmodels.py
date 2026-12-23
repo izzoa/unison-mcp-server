@@ -12,6 +12,7 @@ from typing import Any
 
 from mcp.types import TextContent
 
+from providers.litellm_adapter import discovered_list, is_available
 from providers.registries.custom import CustomEndpointModelRegistry
 from providers.registries.openrouter import OpenRouterModelRegistry
 from providers.shared.plan_names import PLAN_PREFIXES, prefer_subscriptions
@@ -21,6 +22,15 @@ from tools.shared.base_tool import BaseTool
 from utils.env import get_custom_api_url, get_env
 
 logger = logging.getLogger(__name__)
+
+
+def _list_age() -> str:
+    """Which list the auto-discovered models come from."""
+
+    current = discovered_list()
+    if current.live:
+        return "live list"
+    return f"list of {current.date}" if current.date else "list without a date"
 
 
 def _batch_alias_note(provider: Any, config: Any) -> str | None:
@@ -253,7 +263,7 @@ class ListModelsTool(BaseTool):
                         output_lines.extend(curated)
 
                     if discovered:
-                        output_lines.append("\n**Auto-discovered** *(via LiteLLM)*:")
+                        output_lines.append(f"\n**Auto-discovered** *(via LiteLLM, {_list_age()})*:")
                         output_lines.extend(discovered)
 
                     if aliases:
@@ -311,6 +321,8 @@ class ListModelsTool(BaseTool):
                                     suffix_parts.append("thinking")
                                 if getattr(caps, "supports_batch", False):
                                     suffix_parts.append("batch")
+                                if getattr(caps, "auto_discovered", False):
+                                    suffix_parts.append("auto-discovered")
                                 family_note = _batch_alias_note(provider, caps)
                                 if family_note:
                                     suffix_parts.append(family_note)
@@ -358,6 +370,8 @@ class ListModelsTool(BaseTool):
                                         suffix_parts.append("thinking")
                                     if getattr(config, "supports_batch", False):
                                         suffix_parts.append("batch")
+                                    if getattr(config, "auto_discovered", False):
+                                        suffix_parts.append("auto-discovered")
                                     family_note = _batch_alias_note(provider, config)
                                     if family_note:
                                         suffix_parts.append(family_note)
@@ -454,6 +468,8 @@ class ListModelsTool(BaseTool):
         configured_count += sum(1 for provider in plan_providers if provider.availability_problem() is None)
 
         output_lines.append(f"**Configured Providers**: {configured_count}")
+        if is_available():  # OpenRouter and custom models are marked one by one, without the date
+            output_lines.append(f"**Auto-discovered models**: via LiteLLM, {_list_age()}")
 
         # Get total available models
         try:

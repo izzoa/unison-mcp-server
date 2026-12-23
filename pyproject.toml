@@ -13,7 +13,7 @@ dependencies = [
     "openai>=1.55.2",
     "pydantic>=2.0.0",
     "python-dotenv>=1.0.0",
-    "litellm>=1.50.0",  # Model metadata discovery (model_cost, get_model_info)
+    "litellm>=1.50.0",  # Never imported: only its bundled tiktoken files are read (providers/shared/token_counting.py)
     "tiktoken>=0.7.0",  # OpenAI-compatible token counting (also available via openai SDK)
     "pyjwt[crypto]>=2.8.0",  # Verifies the identity token returned by ChatGPT sign-in
     "filelock>=3.12.0",  # One Unison process at a time renews a shared ChatGPT sign-in
@@ -28,6 +28,7 @@ py-modules = ["server", "config", "auth_cli"]
 [tool.setuptools.package-data]
 # Patterns are relative to the package that holds the files
 conf = ["*.json", "cli_clients/*.json"]
+providers = ["data/*.json"]
 systemprompts = ["clink/*.txt"]
 
 [tool.setuptools.data-files]
@@ -271,6 +272,9 @@ module = [
     "providers.claude_cli",
     "providers.registries.claude_cli",
     "providers.shared.plan_names",
+    "providers.shared.library_loader",
+    "providers.shared.token_counting",
+    "providers.litellm_adapter",
     "providers.shared.responses_format",
     "build_mockups",
     "refresh_openrouter_batch_catalog",

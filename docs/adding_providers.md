@@ -39,6 +39,23 @@ features ([details here](model_ranking.md)).
 - Entries follow the [`ModelCapabilities`](../providers/shared/model_capabilities.py) schema and must include a `deployment` identifier.
   See [Azure OpenAI Configuration](azure_openai.md) for a step-by-step walkthrough.
 
+### Load the client library on first use
+
+Never import a provider's client library at the top of a module. All provider modules are imported at start, and an MCP client gives up on a server that does not answer within about 30 seconds. Load the library where the client is built instead:
+
+```python
+from .shared.library_loader import load_library
+
+client = load_library("example_sdk", "Example").Client(api_key=self.api_key)
+```
+
+- `load_library()` logs the loading time once. If the library is missing or broken, it raises `ProviderLibraryError`, which names the library and how to repair the installation. Let this error through: the shared retry code does not retry it and does not count it against the provider.
+- For type hints, import the library under `if TYPE_CHECKING:`.
+- To recognise the library's own errors, use `loaded_class("example_sdk", "APIError")`. It returns `None` while the library is not loaded.
+- `tests/test_server_startup.py` fails when a client library is loaded before the first request. Add yours to its list.
+
+Providers based on `OpenAICompatibleProvider` get this from the base class.
+
 ## Step-by-Step Guide
 
 ### 1. Add Provider Type
@@ -62,7 +79,7 @@ Create `providers/example.py`:
 """Example model provider implementation."""
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from .base import ModelProvider
 from .shared import (
@@ -71,6 +88,7 @@ from .shared import (
     ProviderType,
     RangeTemperatureConstraint,
 )
+from .shared.library_loader import load_library
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +124,14 @@ class ExampleModelProvider(ModelProvider):
 
     def __init__(self, api_key: str, **kwargs):
         super().__init__(api_key, **kwargs)
-        # Initialize your API client here
+        self._client: Any = None
+
+    @property
+    def client(self) -> Any:
+        """The API client. Its library loads here, with the first request, and never at the top of this module."""
+        if self._client is None:
+            self._client = load_library("example_sdk", "Example").Client(api_key=self.api_key)
+        return self._client
 
     def get_all_model_capabilities(self) -> dict[str, ModelCapabilities]:
         return dict(self.MODEL_CAPABILITIES)
@@ -126,7 +151,7 @@ class ExampleModelProvider(ModelProvider):
         resolved_name = self._resolve_model_name(model_name)
 
         # Your API call logic here
-        # response = your_api_client.generate(...)
+        # response = self.client.generate(...)
 
         return ModelResponse(
             content="Generated response",
@@ -140,10 +165,10 @@ class ExampleModelProvider(ModelProvider):
 `ModelProvider.get_capabilities()` automatically resolves aliases, enforces the
 shared restriction service, and returns the correct `ModelCapabilities`
 instance. Override `_lookup_capabilities()` only when you source capabilities
-from a registry or remote API. `ModelProvider.count_tokens()` uses a simple
-4-characters-per-token estimate so providers work out of the box—override it
-only when you can call the provider's real tokenizer (for example, the
-OpenAI-compatible base class integrates `tiktoken`).
+from a registry or remote API. `ModelProvider.count_tokens()` estimates with a
+local tokenizer (`providers/shared/token_counting.py`), and by text length if its
+files are missing, so providers work out of the box. Override it only when you
+can call the provider's real tokenizer.
 
 Tools run `generate_content()` in a thread, so cancelling a tool does not stop
 the request. If your provider has an `async_generate_content()` that does its own
@@ -212,8 +237,11 @@ Register the provider in `providers/configure.py`. Inside `configure_providers()
 (`from providers.example import ExampleModelProvider`) and add a row to the `STANDARD_PROVIDERS` list:
 
 ```python
-ProviderSpec("EXAMPLE_API_KEY", "Example", ProviderType.EXAMPLE, ExampleModelProvider),
+ProviderSpec("EXAMPLE_API_KEY", "Example", ProviderType.EXAMPLE, ExampleModelProvider, "example_sdk"),
 ```
+
+The last argument is the client library that the provider loads on first use. The start check warns when it is not
+installed. Leave it out for an OpenAI-compatible provider: the default is `openai`.
 
 The shared loop validates the key (placeholder values such as `your_example_api_key_here` are ignored) and registers the
 provider. `server.py` needs no change; it only calls `configure_providers(registry)`. (Azure, Custom and OpenRouter have

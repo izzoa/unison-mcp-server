@@ -10,6 +10,7 @@ from .openai_compatible import OpenAICompatibleProvider
 from .registries.dial import DialModelRegistry
 from .registry_provider_mixin import RegistryBackedProviderMixin
 from .shared import ModelCapabilities, ModelResponse, ProviderType
+from .shared.library_loader import load_library
 
 logger = logging.getLogger(__name__)
 
@@ -126,16 +127,15 @@ class DIALModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider):
         if deployment in self._deployment_clients:
             return self._deployment_clients[deployment]
 
+        # Loaded before the lock is taken, so that no other request waits for the lock meanwhile
+        openai_class = load_library("openai", self.FRIENDLY_NAME).OpenAI
+
         # Use lock to ensure thread-safe client creation
         with self._client_lock:
             # Double-check pattern: check again inside the lock
             if deployment not in self._deployment_clients:
-                from openai import OpenAI
-
                 # Build deployment-specific URL
-                base_url = str(self.client.base_url)
-                if base_url.endswith("/"):
-                    base_url = base_url[:-1]
+                base_url = self.base_url.removesuffix("/")
 
                 # Remove /openai suffix if present to reconstruct properly
                 if base_url.endswith("/openai"):
@@ -145,7 +145,7 @@ class DIALModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider):
 
                 # Create and cache the client, REUSING the shared http_client
                 # Use placeholder API key - Authorization header will be removed by http_client event hook
-                self._deployment_clients[deployment] = OpenAI(
+                self._deployment_clients[deployment] = openai_class(
                     api_key="placeholder-not-used",
                     base_url=deployment_url,
                     http_client=self._http_client,  # Pass the shared client with Api-Key header
@@ -300,10 +300,11 @@ class DIALModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider):
                 logger.warning(f"Error closing shared HTTP client: {e}")
 
         # Also close the client created by the superclass (OpenAICompatibleProvider)
-        # as it holds its own httpx.Client instance that is not used by DIAL's generate_content
-        if hasattr(self, "client") and self.client and hasattr(self.client, "close"):
+        # as it holds its own httpx.Client instance that is not used by DIAL's generate_content.
+        # Read the attribute, not the property: the property would load the library and build a client only to close it.
+        if getattr(self, "_client", None) is not None and hasattr(self._client, "close"):
             try:
-                self.client.close()
+                self._client.close()
                 logger.debug("Closed superclass's OpenAI client")
             except Exception as e:
                 logger.warning(f"Error closing superclass's OpenAI client: {e}")

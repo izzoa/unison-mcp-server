@@ -26,7 +26,9 @@ from .shared import (
     UnsupportedBatchOperation,
 )
 from .shared.batch_catalog import warn_once
+from .shared.library_loader import ProviderLibraryError
 from .shared.published_limits import apply_published_limits
+from .shared.token_counting import count_text_tokens
 
 
 @dataclass
@@ -586,29 +588,18 @@ class ModelProvider(ABC):
         )
 
     def count_tokens(self, text: str, model_name: str) -> int:
-        """Count tokens using the best available method for this provider.
+        """Estimate the tokens of ``text`` locally.
 
-        Fallback chain:
-        1. Subclass override (e.g., tiktoken for OpenAI, litellm for Gemini)
-        2. litellm.token_counter() (covers most known models)
-        3. Content-aware character heuristic (code ~3 chars/token, prose ~4 chars/token)
+        Uses ``tiktoken`` with tokenizer files that are already on this computer. Without them, the estimate comes
+        from the length of the text (code ~3 chars/token, prose ~4 chars/token).
         """
-        resolved_model = self._resolve_model_name(model_name)
-
         if not text:
             return 0
 
-        # Tier 2: try litellm.token_counter as a universal fallback
-        try:
-            import litellm
-
-            count = litellm.token_counter(model=resolved_model, text=text)
-            logger.debug("Counted %s tokens for model %s via litellm", count, resolved_model)
+        resolved_model = self._resolve_model_name(model_name)
+        count = count_text_tokens(text, resolved_model)
+        if count is not None:
             return count
-        except Exception:
-            pass
-
-        # Tier 3: content-aware character heuristic
         return self._heuristic_count_tokens(text, resolved_model)
 
     def _heuristic_count_tokens(self, text: str, resolved_model: str) -> int:
@@ -681,6 +672,9 @@ class ModelProvider(ABC):
         clear status code default to "provider unhealthy" so real outages still
         open the breaker. Subclasses with richer error typing may override.
         """
+        # A client library that cannot be loaded says nothing about the provider.
+        if isinstance(error, ProviderLibraryError):
+            return False
         # Timeouts / connection problems are unambiguously provider-side.
         if _HttpxTimeoutException is not None and isinstance(error, _HttpxTimeoutException):
             return True
@@ -788,6 +782,10 @@ class ModelProvider(ABC):
                 result = operation()
                 self._circuit_breaker.record_success()
                 return result
+            except ProviderLibraryError:
+                # A fault of this installation: trying again would not help, and the provider itself may be healthy.
+                self._circuit_breaker.record_neutral()
+                raise
             except Exception as exc:  # noqa: BLE001 - bubble exact provider errors
                 last_exc = exc
                 attempt_number = attempt_index + 1
@@ -875,6 +873,10 @@ class ModelProvider(ABC):
                 self._circuit_breaker.record_success()
                 return result
             except asyncio.CancelledError:
+                self._circuit_breaker.record_neutral()
+                raise
+            except ProviderLibraryError:
+                # A fault of this installation: trying again would not help, and the provider itself may be healthy.
                 self._circuit_breaker.record_neutral()
                 raise
             except Exception as exc:  # noqa: BLE001

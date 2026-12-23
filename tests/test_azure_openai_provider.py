@@ -1,12 +1,6 @@
-import sys
 import types
 
 import pytest
-
-if "openai" not in sys.modules:  # pragma: no cover - test shim for optional dependency
-    stub = types.ModuleType("openai")
-    stub.AzureOpenAI = object  # Replaced with a mock inside tests
-    sys.modules["openai"] = stub
 
 from providers.azure_openai import AzureOpenAIProvider
 from providers.shared import ModelCapabilities, ProviderType

@@ -1164,6 +1164,22 @@ check_api_keys() {
 # Environment Variable Parsing Function
 # ----------------------------------------------------------------------------
 
+# Settings that every client passes on to the server when they are set in the shell, also when .env holds other
+# settings. A name that .env mentions is left out: the server reads .env itself, and .env wins.
+# Keep this list the same as $script:AlwaysForwardedSettings in run-server.ps1.
+readonly ALWAYS_FORWARDED_SETTINGS=("UNISON_LIVE_MODEL_LIST")
+
+# Print the settings from the list above as NAME=value lines
+forwarded_settings() {
+    local name value
+    for name in "${ALWAYS_FORWARDED_SETTINGS[@]}"; do
+        value="${!name:-}"
+        if [[ -n "$value" ]] && ! grep -qE "^[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*=" .env 2>/dev/null; then
+            echo "$name=$value"
+        fi
+    done
+}
+
 # Parse .env file and extract all valid environment variables
 parse_env_variables() {
     local env_vars=""
@@ -1229,6 +1245,8 @@ parse_env_variables() {
             fi
         done
     fi
+
+    env_vars+="$(forwarded_settings)"
     
     echo "$env_vars"
 }
@@ -1723,7 +1741,8 @@ check_gemini_cli_integration() {
 
     local gemini_status
     gemini_status=$(
-        UNISON_LEGACY_NAMES="$legacy_names_csv" UNISON_WRAPPER="$unison_wrapper" UNISON_GEMINI_CONFIG="$gemini_config" python3 - <<'PY' 2>/dev/null
+        UNISON_LEGACY_NAMES="$legacy_names_csv" UNISON_WRAPPER="$unison_wrapper" UNISON_GEMINI_CONFIG="$gemini_config" \
+        UNISON_FORWARDED="$(forwarded_settings)" python3 - <<'PY' 2>/dev/null
 import json
 import os
 import pathlib
@@ -1758,6 +1777,10 @@ if isinstance(unison_cfg, dict):
     has_unison = True
     if unison_cfg.get("command") != wrapper:
         unison_cfg["command"] = wrapper
+        forwarded = dict(line.split("=", 1) for line in os.environ["UNISON_FORWARDED"].splitlines())
+        if forwarded:
+            existing = unison_cfg.get("env")
+            unison_cfg["env"] = {**(existing if isinstance(existing, dict) else {}), **forwarded}
         servers["unison"] = unison_cfg
         changed = True
 
@@ -1814,8 +1837,9 @@ EOF
 
     # Add unison configuration using Python for proper JSON handling
     local temp_file=$(mktemp)
-    python3 -c "
+    UNISON_FORWARDED="$(forwarded_settings)" python3 -c "
 import json
+import os
 import sys
 
 try:
@@ -1830,6 +1854,9 @@ try:
     config['mcpServers']['unison'] = {
         'command': '$unison_wrapper'
     }
+    forwarded = dict(line.split('=', 1) for line in os.environ['UNISON_FORWARDED'].splitlines())
+    if forwarded:
+        config['mcpServers']['unison']['env'] = forwarded
 
     with open('$temp_file', 'w') as f:
         json.dump(config, f, indent=2)
@@ -2830,6 +2857,7 @@ PY
 
     UNISON_HOST_CONFIG="$config_path" UNISON_HOST_ROOT="$json_root" \
     UNISON_MCP_COMMAND="$python_cmd" UNISON_MCP_ARG="$server_path" \
+    UNISON_FORWARDED="$(forwarded_settings)" \
     python3 - <<'PY'
 import json, os, pathlib
 
@@ -2853,6 +2881,9 @@ servers["unison"] = {
     "args": [os.environ["UNISON_MCP_ARG"]],
     "type": "stdio",
 }
+forwarded = dict(line.split("=", 1) for line in os.environ["UNISON_FORWARDED"].splitlines())
+if forwarded:
+    servers["unison"]["env"] = forwarded
 
 path.parent.mkdir(parents=True, exist_ok=True)
 path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")

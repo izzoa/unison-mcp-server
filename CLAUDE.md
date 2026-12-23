@@ -335,7 +335,7 @@ mypy $(sed -n '/\$MYPY \\/,/^    echo/p' code_quality_checks.sh | grep -oE '[A-Z
 mypy utils/circuit_breaker.py
 ```
 
-**Gradual strictness strategy:** the modules listed in `pyproject.toml` `[[tool.mypy.overrides]]` are under strict mypy checking (currently 45; `code_quality_checks.sh`, `code_quality_checks.ps1` and `.github/workflows/test.yml` carry the same list). Other packages run with permissive defaults.
+**Gradual strictness strategy:** the modules listed in `pyproject.toml` `[[tool.mypy.overrides]]` are under strict mypy checking (currently 59; `code_quality_checks.sh`, `code_quality_checks.ps1` and `.github/workflows/test.yml` carry the same list). Other packages run with permissive defaults.
 
 > **MANDATORY: When creating new `.py` files or substantially refactoring existing ones, you MUST
 > run `mypy --strict <file>` on the new/changed file.** If it passes with zero errors, add it to

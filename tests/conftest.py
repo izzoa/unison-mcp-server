@@ -30,9 +30,9 @@ import utils.env as env_config  # noqa: E402
 # Ensure tests operate with runtime environment rather than .env overrides during imports
 env_config.reload_env({"UNISON_MCP_FORCE_ENV_OVERRIDE": "false"})
 
-# Importing litellm fetches its model map from GitHub (5 s timeout) unless this is set, and a unit test must never
-# touch the network. The bundled map of the pinned litellm version serves the adapter tests instead.
-os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+# No unit test may download the model list because the developer switched that on. Set instead of removed: reading .env
+# again would bring a removed value back.
+os.environ["UNISON_LIVE_MODEL_LIST"] = "false"
 
 # Disable LiteLLM auto-discovery during tests so that only JSON-configured
 # models appear in registries.  The litellm adapter tests re-enable it locally.
@@ -256,6 +256,7 @@ def disable_force_env_override(monkeypatch):
     env_config.reload_env({"UNISON_MCP_FORCE_ENV_OVERRIDE": "false"})
     monkeypatch.setenv("DEFAULT_MODEL", "gemini-2.5-flash")
     monkeypatch.setenv("MAX_CONVERSATION_TURNS", "50")
+    monkeypatch.setenv("UNISON_LIVE_MODEL_LIST", "false")
 
     import importlib
     import sys

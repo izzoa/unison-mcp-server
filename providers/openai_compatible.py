@@ -5,24 +5,18 @@ import ipaddress
 import logging
 import threading
 from collections.abc import Generator
+from typing import Any
 from urllib.parse import urlparse
-
-from openai import OpenAI
 
 from utils.env import get_env, suppress_env_vars
 
 from .base import ModelProvider, StreamChunk
 from .shared import ModelCapabilities, ModelResponse, ProviderType
+from .shared.library_loader import load_library, loaded_class
 from .shared.responses_format import extract_usage, image_part, to_responses_content
 
-try:
-    from openai import APIConnectionError as _OpenAIConnectionError
-    from openai import APIStatusError as _OpenAIStatusError
-    from openai import APITimeoutError as _OpenAITimeoutError
-except ImportError:
-    _OpenAIStatusError = None
-    _OpenAITimeoutError = None
-    _OpenAIConnectionError = None
+# The class is loaded with the first client (see providers/shared/library_loader.py). A test can put its own here.
+OpenAI: Any = None
 
 
 class EmptyContentError(RuntimeError):
@@ -299,6 +293,9 @@ class OpenAICompatibleProvider(ModelProvider):
                 return self._client
             import httpx
 
+            # Loaded before the proxy variables are removed: that affects the whole process, and loading takes time.
+            client_class = OpenAI if OpenAI is not None else load_library("openai", self.FRIENDLY_NAME).OpenAI
+
             proxy_env_vars = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]
 
             with suppress_env_vars(*proxy_env_vars):
@@ -349,7 +346,7 @@ class OpenAICompatibleProvider(ModelProvider):
                     )
 
                     # Create OpenAI client with custom httpx client
-                    self._client = OpenAI(**client_kwargs)
+                    self._client = client_class(**client_kwargs)
 
                 except Exception as e:
                     # If all else fails, try absolute minimal client without custom httpx
@@ -361,7 +358,7 @@ class OpenAICompatibleProvider(ModelProvider):
                         minimal_kwargs = {"api_key": self.api_key}
                         if self.base_url:
                             minimal_kwargs["base_url"] = self.base_url
-                        self._client = OpenAI(**minimal_kwargs)
+                        self._client = client_class(**minimal_kwargs)
                     except Exception as fallback_error:
                         logging.error("Even minimal OpenAI client creation failed: %s", fallback_error)
                         raise
@@ -932,30 +929,6 @@ class OpenAICompatibleProvider(ModelProvider):
         """
         return extract_usage(getattr(response, "usage", None))
 
-    # Class-level cache for tiktoken encoding objects
-    _encoding_cache: dict = {}
-
-    def count_tokens(self, text: str, model_name: str) -> int:
-        """Count tokens using tiktoken with encoding cache, falling back to base class."""
-
-        resolved_model = self._resolve_model_name(model_name)
-
-        try:
-            import tiktoken
-
-            if resolved_model not in self._encoding_cache:
-                try:
-                    self._encoding_cache[resolved_model] = tiktoken.encoding_for_model(resolved_model)
-                except KeyError:
-                    self._encoding_cache[resolved_model] = tiktoken.get_encoding("cl100k_base")
-
-            return len(self._encoding_cache[resolved_model].encode(text))
-
-        except (ImportError, Exception) as exc:
-            logging.debug("tiktoken unavailable for %s: %s", resolved_model, exc)
-
-        return super().count_tokens(text, model_name)
-
     def _is_error_retryable(self, error: Exception) -> bool:
         """Determine if an error should be retried based on structured error codes.
 
@@ -985,17 +958,18 @@ class OpenAICompatibleProvider(ModelProvider):
             return error.finish_reason != "length"
 
         # Timeouts / connection errors are always retryable regardless of code.
-        if _OpenAITimeoutError is not None and isinstance(error, _OpenAITimeoutError):
-            return True
-        if _OpenAIConnectionError is not None and isinstance(error, _OpenAIConnectionError):
-            return True
+        for error_name in ("APITimeoutError", "APIConnectionError"):
+            error_class = loaded_class("openai", error_name)
+            if error_class is not None and isinstance(error, error_class):
+                return True
 
         # Prefer a STRUCTURED status code over string matching. Without this, any
         # error whose message merely contains the digits "429" (token counts,
         # request IDs, byte sizes) was misrouted into the rate-limit branch and
         # retried even when it was a permanent 4xx.
         structured_code = None
-        if _OpenAIStatusError is not None and isinstance(error, _OpenAIStatusError):
+        status_error = loaded_class("openai", "APIStatusError")
+        if status_error is not None and isinstance(error, status_error):
             structured_code = getattr(error, "status_code", None)
         if not isinstance(structured_code, int):
             structured_code = self._extract_status_code(error)
