@@ -12,6 +12,17 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from providers.base import StreamChunk
+from providers.registry import ModelProviderRegistry
+from providers.shared import ModelResponse
+from tests.mock_helpers import create_mock_provider
+from tools.analyze import AnalyzeTool
+from tools.codereview import CodeReviewTool
+from tools.debug import DebugIssueTool
+from tools.precommit import PrecommitTool
+from tools.refactor import RefactorTool
+from tools.secaudit import SecauditTool
+from tools.testgen import TestGenTool
 from tools.workflow.workflow_mixin import BaseWorkflowMixin
 
 
@@ -219,6 +230,44 @@ class TestWorkflowFileEmbedding:
             )
 
             assert should_embed == expected_embed, f"Failed for: {description}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tool_class",
+    [DebugIssueTool, AnalyzeTool, CodeReviewTool, PrecommitTool, RefactorTool, SecauditTool, TestGenTool],
+    ids=lambda tool_class: tool_class.__name__,
+)
+async def test_final_step_sends_file_content_exactly_once(tool_class, tmp_path):
+    """The model receives each relevant file once, whichever way the tool adds files to its prompt."""
+    marker = "UNIQUE_FILE_CONTENT_MARKER_7f3a91"
+    source = tmp_path / "sample.py"
+    source.write_text(f"def sample():\n    return '{marker}'\n")
+
+    arguments = {
+        "step": "Check the sample module",
+        "step_number": 1,
+        "total_steps": 1,
+        "next_step_required": False,
+        "findings": "The sample function returns a constant",
+        "relevant_files": [str(source)],
+        "model": "gemini-2.5-flash",
+    }
+    if tool_class is PrecommitTool:
+        arguments["path"] = str(tmp_path)
+
+    provider = create_mock_provider()
+    answer = '{"status": "analysis_complete"}'
+    provider.generate_content.return_value = ModelResponse(content=answer, model_name="gemini-2.5-flash")
+    provider.generate_content_stream.side_effect = lambda **kwargs: iter([StreamChunk(text=answer, is_final=True)])
+
+    with patch.object(ModelProviderRegistry, "get_provider_for_model", return_value=provider):
+        response = await tool_class().execute_workflow(arguments)
+
+    calls = provider.generate_content.call_args_list + provider.generate_content_stream.call_args_list
+    assert len(calls) == 1, f"Expected one model call, got {len(calls)}: {response[0].text}"
+    request = f"{calls[0].kwargs.get('system_prompt') or ''}\n{calls[0].kwargs['prompt']}"
+    assert request.count(marker) == 1
 
 
 if __name__ == "__main__":

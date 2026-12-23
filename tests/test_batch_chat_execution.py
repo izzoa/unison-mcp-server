@@ -13,10 +13,11 @@ from typing import Any
 import pytest
 
 import utils.model_restrictions as model_restrictions
-from handlers.tool_handlers import build_handlers
+from handlers.tool_handlers import _conversation_model, build_handlers
 from providers.openrouter import OpenRouterProvider
 from tests.batch_test_helpers import OpenRouterBatchService, batch_world_factory
 from tools import AnalyzeTool, CodeReviewTool, DebugIssueTool, PrecommitTool, RefactorTool, TestGenTool, ThinkDeepTool
+from tools.registry import ToolRegistry
 from tools.shared.exceptions import ToolExecutionError
 from utils import batch_store as bs
 
@@ -352,6 +353,30 @@ class TestBatchedChatLeavesAConsistentConversation:
             ("assistant", "Recorded after the restart."),
         ]
         assert len(self._roles(thread)) == 4
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("chose_later", [True, False])
+    async def test_a_late_reply_does_not_override_a_model_chosen_after_submission(
+        self, boot, service, tmp_path, chose_later
+    ):
+        from utils.conversation_memory import add_turn, get_thread
+
+        world = boot()
+        thread = self._thread()
+        add_turn(thread, "assistant", "earlier choice", tool_name="chat", model_name="earlier-model")
+        started = _content(await world.chat.execute(_arguments(tmp_path, continuation_id=thread, wait_seconds=0)))
+        handle = json.loads(started["content"])["batch_handle"]
+        if chose_later:
+            add_turn(thread, "assistant", "later answer", tool_name="chat", model_name="later-model")
+
+        service.finish("or_batch_1", {"chat": "late reply"})
+        await world.chat.execute({"batch_handle": handle})
+
+        turns = get_thread(thread).turns
+        assert turns[-1].content == "late reply"
+        assert turns[-1].model_name != "earlier-model"
+        expected = "later-model" if chose_later else turns[-1].model_name
+        assert _conversation_model(turns, ToolRegistry()) == expected
 
     @pytest.mark.asyncio
     async def test_a_batch_that_fails_leaves_no_assistant_turn(self, boot, service, tmp_path):

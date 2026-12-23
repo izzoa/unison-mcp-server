@@ -72,6 +72,9 @@ class BaseWorkflowMixin(ABC):
     - _prepare_file_content_for_prompt()
     """
 
+    # Model name and provider that answered in the current step. None until a model answers.
+    _answered_by: tuple[str, str] | None = None
+
     def __init__(self) -> None:
         super().__init__()
         self.work_history: list[dict[str, Any]] = []
@@ -655,6 +658,7 @@ class BaseWorkflowMixin(ABC):
         try:
             # Store arguments for access by helper methods
             self._current_arguments = arguments
+            self._answered_by = None
 
             # Validate request using tool-specific model
             request = self.get_workflow_request_model()(**arguments)
@@ -1168,6 +1172,12 @@ class BaseWorkflowMixin(ABC):
         # Serialize workflow state for persistence across stateless tool calls
         workflow_state = {"work_history": self.work_history, "initial_request": getattr(self, "initial_request", None)}
 
+        # The selected model is kept apart from the model that answered: most steps call none.
+        if self.requires_model() and self._current_model_name:
+            workflow_state["selected_model"] = self._current_model_name
+
+        answered_model, answered_provider = self._answered_by or (None, None)
+
         add_turn(
             thread_id=continuation_id,
             role="assistant",
@@ -1176,6 +1186,8 @@ class BaseWorkflowMixin(ABC):
             files=self.get_request_relevant_files(request),
             images=self.get_request_images(request),
             model_metadata=workflow_state,  # Persist the state
+            model_name=answered_model,
+            model_provider=answered_provider,
         )
 
     def _add_workflow_metadata(self, response_data: dict, arguments: dict[str, Any]) -> None:
@@ -1706,6 +1718,8 @@ class BaseWorkflowMixin(ABC):
 
             if response_text:
                 content = response_text.strip()
+                if content:
+                    self._answered_by = (model_name, provider.get_provider_type().value)
 
                 # Try to extract JSON from markdown code blocks if present
                 if "```json" in content or "```" in content:

@@ -632,6 +632,37 @@ def build_handlers(tool_registry):
     )
 
 
+def _conversation_model(turns: list[Any], tool_registry: Any) -> str | None:
+    """Return the most recent model that the conversation selected, or None.
+
+    Turns of tools that need no model are skipped: a model name they record (for example the one a
+    command-line program reported to clink) belongs to another account.
+    """
+    from providers.shared import ProviderType
+
+    unison_providers = {provider.value for provider in ProviderType}
+
+    def chosen_at(turn: Any) -> str:
+        # A batch reply arrives late: its model was chosen when the batch was submitted
+        metadata = turn.model_metadata if isinstance(turn.model_metadata, dict) else {}
+        return str(metadata.get("submitted_at") or turn.timestamp)
+
+    newest_first = [turn for turn in reversed(turns) if turn.role == "assistant"]
+    for turn in sorted(newest_first, key=chosen_at, reverse=True):
+        answered = turn.model_name
+        if turn.tool_name and tool_registry.is_available(turn.tool_name):
+            if not tool_registry.get_tool_instance(turn.tool_name).requires_model():
+                continue
+        elif turn.model_provider not in unison_providers:
+            # The tool cannot be asked, so only the stored provider shows who the name belongs to
+            answered = None
+        metadata = turn.model_metadata if isinstance(turn.model_metadata, dict) else {}
+        model = answered or metadata.get("selected_model")
+        if model:
+            return str(model)
+    return None
+
+
 async def reconstruct_thread_context(
     arguments: dict[str, Any], tool_registry: Any, called_tool: Any = None
 ) -> dict[str, Any]:
@@ -695,17 +726,19 @@ async def reconstruct_thread_context(
     # Create model context early to use for history building
     from utils.model_context import ModelContext
 
-    tool = tool_registry.get_tool_instance(context.tool_name) if tool_registry.is_available(context.tool_name) else None
+    # The tool being called decides whether a model is needed. The tool that started the thread stands in
+    # only for callers that do not say which tool they call.
+    tool = called_tool
+    if tool is None and tool_registry.is_available(context.tool_name):
+        tool = tool_registry.get_tool_instance(context.tool_name)
     requires_model = tool.requires_model() if tool else True
 
-    # Check if we should use the model from the previous conversation turn
-    model_from_args = arguments.get("model")
-    if requires_model and not model_from_args and context.turns:
-        for turn in reversed(context.turns):
-            if turn.role == "assistant" and turn.model_name:
-                arguments["model"] = turn.model_name
-                logger.debug("[CONVERSATION_DEBUG] Using model from previous turn: %s", turn.model_name)
-                break
+    # A call that names no model keeps the conversation's model
+    if requires_model and not arguments.get("model"):
+        previous_model = _conversation_model(context.turns, tool_registry)
+        if previous_model:
+            arguments["model"] = previous_model
+            logger.debug("[CONVERSATION_DEBUG] Using model from previous turn: %s", previous_model)
 
     # Resolve an effective model for context reconstruction when DEFAULT_MODEL=auto
     from utils.tool_execution_context import ToolExecutionContext

@@ -111,6 +111,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `debug` with relevant files reaches its model again. It returned an error instead of the expert analysis.
+- A conversation continued without a `model` keeps its model. Workflow tools record the model that answered and the
+  one selected on earlier steps, so they no longer drop to the default model, which another account may pay for. This
+  can change what a continued call costs. `clink` no longer receives another tool's model, and the model its program
+  reports is no longer reused.
+- Fetching a batched `chat` reply no longer switches the conversation back to the batch's model when you chose
+  another one after submitting it.
 - **`run-server.ps1` no longer erases Gemini CLI settings.** On Windows it replaced `~/.gemini/settings.json` with an empty server list (after making a backup) and did not register Unison. It now adds Unison and keeps everything else.
 - **The weekly model refresh works again.** The GitHub workflow did not install the packages that its script needs, and it hid the failure. It now installs them, fails on errors, and also notices new files.
 - **An installed package (pip or uvx) starts again.** The wheel lacked the `clink` client definitions (`conf/cli_clients/*.json`) and prompts (`systemprompts/clink/*.txt`) when built from a clean checkout, so `unison-mcp-server` stopped with "No CLI clients configured". Both are now packaged.

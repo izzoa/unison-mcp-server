@@ -18,6 +18,19 @@ nature and true persistent AI collaboration (within limits, of course):
 5. **Full Context Transfer**: The complete conversation context gets passed to the other model (O3, Gemini, etc.) with awareness of what was previously discussed
 6. **Context Revival**: Upon returning the response to Claude, the other model effectively "reminds" Claude of the entire conversation, re-igniting Claude's understanding
 
+### Which Model a Continued Conversation Uses
+
+A call that continues a conversation and names no `model` keeps the conversation's most recently selected model, even
+when another tool takes over, so the conversation does not move to a different model or account on its own.
+
+- A `model` named on the call wins. It becomes the conversation's model once it answers, or once a workflow step records
+  it; a `chat` call that fails records nothing. `auto` chooses again, as in a new conversation.
+- A batched reply fetched later counts from when the batch was submitted, so it does not undo a newer choice.
+- A multi-step workflow remembers the model from the step that selected it, even if that step called no model.
+- If the conversation selected no model, the server's default applies. If its model is no longer available, the call
+  fails; no other model is used instead.
+- `clink` uses its command-line program's own default. The model that program reports is never reused by other tools.
+
 ### The Dual Prioritization Strategy
 
 The system employs a sophisticated **"newest-first"** approach that ensures optimal context preservation:

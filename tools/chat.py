@@ -9,6 +9,7 @@ images, and conversation continuation for seamless multi-turn interactions.
 import logging
 import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -386,7 +387,11 @@ class ChatTool(BatchResumableToolMixin, SimpleTool):
             # A batched call on an existing conversation recorded its user turn at submission, as a
             # synchronous one does before the model call; its reply is recorded here, once, so the thread
             # is never left with an unanswered user turn.
-            self._record_batch_reply(continuation_id, result.handle, response)
+            # The stored submit time places the reply there when the conversation's model is chosen
+            submitted_at = None
+            if result.record is not None:
+                submitted_at = datetime.fromtimestamp(result.record.created_at, timezone.utc).isoformat()
+            self._record_batch_reply(continuation_id, result.handle, response, submitted_at)
             offer = self._create_continuation_offer(request)
         if offer:
             from tools.models import ContinuationOffer
@@ -407,7 +412,9 @@ class ChatTool(BatchResumableToolMixin, SimpleTool):
             output = ToolOutput(status="success", content=body, content_type="text", metadata=metadata)
         return [TextContent(type="text", text=output.model_dump_json())]
 
-    def _record_batch_reply(self, continuation_id: str, handle: str, response: Any) -> None:
+    def _record_batch_reply(
+        self, continuation_id: str, handle: str, response: Any, submitted_at: str | None = None
+    ) -> None:
         """Record a completed batch's reply as the assistant turn of its conversation, at most once per handle.
 
         Resuming a finished handle renders it again, so the turn is tagged with the handle in its metadata
@@ -432,7 +439,7 @@ class ChatTool(BatchResumableToolMixin, SimpleTool):
                 tool_name=self.get_name(),
                 model_provider=provider,
                 model_name=response.model_name,
-                model_metadata={"usage": response.usage, "batch_handle": handle},
+                model_metadata={"usage": response.usage, "batch_handle": handle, "submitted_at": submitted_at},
             )
         except Exception:
             logger.warning(
