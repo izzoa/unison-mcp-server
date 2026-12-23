@@ -32,7 +32,6 @@ readonly NC='\033[0m' # No Color
 readonly VENV_PATH=".unison_venv"
 readonly DOCKER_CLEANED_FLAG=".docker_cleaned"
 readonly DESKTOP_CONFIG_FLAG=".desktop_configured"
-readonly LOG_DIR="logs"
 readonly LOG_FILE="mcp_server.log"
 readonly LEGACY_MCP_NAMES=("zen" "zen-mcp" "zen-mcp-server" "zen_mcp" "zen_mcp_server" "pal" "pal-mcp" "pal-mcp-server" "pal_mcp" "pal_mcp_server")
 
@@ -1167,7 +1166,7 @@ check_api_keys() {
 # Settings that every client passes on to the server when they are set in the shell, also when .env holds other
 # settings. A name that .env mentions is left out: the server reads .env itself, and .env wins.
 # Keep this list the same as $script:AlwaysForwardedSettings in run-server.ps1.
-readonly ALWAYS_FORWARDED_SETTINGS=("UNISON_LIVE_MODEL_LIST")
+readonly ALWAYS_FORWARDED_SETTINGS=("UNISON_LIVE_MODEL_LIST" "UNISON_LOG_DIR")
 
 # Print the settings from the list above as NAME=value lines
 forwarded_settings() {
@@ -2721,15 +2720,41 @@ show_version() {
     echo "$version"
 }
 
+# The folder the server writes its logs to: UNISON_LOG_DIR, or the logs folder of this project. A leading ~/ means
+# the home folder, as it does for the server.
+log_dir() {
+    local configured="${UNISON_LOG_DIR:-}"
+    configured="${configured#"${configured%%[![:space:]]*}"}"
+    configured="${configured%"${configured##*[![:space:]]}"}"
+    if [[ -z "$configured" ]]; then
+        echo "$(get_script_dir)/logs"
+    elif [[ "$configured" == "~" || "$configured" == "~/"* ]]; then
+        echo "$HOME${configured:1}"
+    else
+        echo "$configured"
+    fi
+}
+
+# True for /folder, and for C:/folder as Git Bash on Windows writes it
+is_full_path() {
+    [[ "$1" == /* || "$1" =~ ^[A-Za-z]:[/\\] ]]
+}
+
 # Follow logs
 follow_logs() {
-    local log_path="$LOG_DIR/$LOG_FILE"
+    local folder log_path
+    folder=$(log_dir)
+    log_path="$folder/$LOG_FILE"
 
     echo "Following server logs (Ctrl+C to stop)..."
     echo ""
 
     # Create logs directory and file if they don't exist
-    mkdir -p "$LOG_DIR"
+    if ! is_full_path "$folder"; then
+        print_error "UNISON_LOG_DIR must be a full path, not '$folder'"
+        return 1
+    fi
+    mkdir -p "$folder"
     touch "$log_path"
 
     # Follow the log file
@@ -3041,7 +3066,13 @@ main() {
 
     # Step 13: Display log information
     echo ""
-    echo "Logs will be written to: $script_dir/$LOG_DIR/$LOG_FILE"
+    local logs_folder
+    logs_folder=$(log_dir)
+    if is_full_path "$logs_folder"; then
+        echo "Logs will be written to: $logs_folder/$LOG_FILE"
+    else
+        print_warning "UNISON_LOG_DIR must be a full path, not '$logs_folder'. The server will write no log files."
+    fi
     echo ""
 
     # Step 14: Handle command line arguments

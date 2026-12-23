@@ -19,6 +19,10 @@ python -m pytest -xvs
 python -m pytest tests/test_providers.py -xvs
 ```
 
+Unit tests write their server logs to a temporary folder (`UNISON_LOG_DIR`), never to yours. Simulator tests use the
+real log folder. One exception: if your `.env` sets `UNISON_MCP_FORCE_ENV_OVERRIDE=true` and its own `UNISON_LOG_DIR`,
+`.env` still applies to servers that unit tests start.
+
 ### Simulator Tests
 
 Simulator tests replicate real-world Claude CLI interactions with the standalone MCP server. Unlike unit tests that test isolated functions, simulator tests validate the complete end-to-end flow including:

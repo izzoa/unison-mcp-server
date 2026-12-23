@@ -9,13 +9,15 @@ import logging
 import re
 import subprocess
 
+from utils.logging_setup import get_log_dir
+
 
 class LogUtils:
     """Centralized logging utilities for simulator tests."""
 
     # Log file paths
-    MAIN_LOG_FILE = "logs/mcp_server.log"
-    ACTIVITY_LOG_FILE = "logs/mcp_activity.log"
+    MAIN_LOG_FILE = str(get_log_dir() / "mcp_server.log")
+    ACTIVITY_LOG_FILE = str(get_log_dir() / "mcp_activity.log")
 
     @classmethod
     def get_server_logs_since(cls, since_time: str | None = None) -> str:

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`UNISON_LOG_DIR` sets the folder for the server and activity logs.** Without it nothing changes. The follow option of
+  both setup scripts and the simulator tests read the same folder, and setup passes the setting from your shell on to MCP
+  clients. Unit tests now log to a temporary folder instead of your real logs.
 - **Current models from Google, OpenAI, X.AI and Anthropic in the reviewed catalogues.** Gemini 4 Carbon, Gemini 3.8 Flash and Gemini 3.5 Flash-Lite; GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna; Grok 4.7 and Grok 4.3. On OpenRouter also Claude Opus 5.6, Sonnet 5.6 and Haiku 5.5, Mistral Large 4.0, Llama 3.3 70B and Perplexity Sonar.
 - **The name of a retired model gives an error that names its replacement**, for example "Model 'o3' is no longer offered ... Use 'gpt-6.2-sol' instead." No request is moved to another model, or another price, without you noticing. In `*_ALLOWED_MODELS` such a name allows nothing, and the server log names the replacement at startup. The names are in the new `retired_models` section of the files in `conf/`, and the list of unreviewed models never brings them back.
 - **`thinking_levels` in the model files**, for Gemini models that take a thinking level instead of a token budget. `minimal` and `max` are mapped to the nearest level the model has.

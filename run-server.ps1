@@ -146,13 +146,12 @@ $env:UV_LINK_MODE = "copy"
 $script:VENV_PATH = ".unison_venv"
 $script:DOCKER_CLEANED_FLAG = ".docker_cleaned"
 $script:DESKTOP_CONFIG_FLAG = ".desktop_configured"
-$script:LOG_DIR = "logs"
 $script:LOG_FILE = "mcp_server.log"
 $script:LegacyServerNames = @("zen", "zen-mcp", "zen-mcp-server", "zen_mcp", "zen_mcp_server", "pal", "pal-mcp", "pal-mcp-server", "pal_mcp", "pal_mcp_server")
 
 # Settings that every client passes on to the server when they are set in the shell, also when .env holds other
 # settings. Keep this list the same as ALWAYS_FORWARDED_SETTINGS in run-server.sh.
-$script:AlwaysForwardedSettings = @("UNISON_LIVE_MODEL_LIST")
+$script:AlwaysForwardedSettings = @("UNISON_LIVE_MODEL_LIST", "UNISON_LOG_DIR")
 
 # ----------------------------------------------------------------------------
 # Utility Functions
@@ -1121,12 +1120,42 @@ function Get-DockerStatus {
 # End Docker Functions
 # ============================================================================
 
+# The folder the server writes its logs to: UNISON_LOG_DIR, or the logs folder of this project. A leading ~ followed
+# by a separator means the home folder, as it does for the server.
+function Get-LogDir {
+    $configured = "$env:UNISON_LOG_DIR".Trim()
+    if (!$configured) { return (Get-AbsolutePath "logs") }
+    if ($configured -eq "~" -or $configured.StartsWith("~/") -or
+        $configured.StartsWith("~$([IO.Path]::DirectorySeparatorChar)")) {
+        return "$([Environment]::GetFolderPath('UserProfile'))$($configured.Substring(1))"
+    }
+    return $configured
+}
+
 # Setup logging directory
 function Initialize-Logging {
+    param([string]$Path = "logs")  # Docker Compose mounts the logs folder of the project
+
     Write-Step "Setting up Logging"
     
-    if (!(Test-Path $LOG_DIR)) {
-        New-Item -ItemType Directory -Path $LOG_DIR -Force | Out-Null
+    if ($Path -ne "logs" -and ![IO.Path]::IsPathRooted($Path)) {
+        Write-Warning "UNISON_LOG_DIR must be a full path, not '$Path'. The server will write no log files."
+        return
+    }
+    
+    if (!(Test-Path -LiteralPath $Path)) {
+        try {
+            New-Item -ItemType Directory -Path $Path -Force -ErrorAction Stop | Out-Null
+        }
+        catch {
+            Write-Warning "Could not create the log folder ${Path}: $_"
+            return
+        }
+        # PowerShell reports no error for some paths it cannot create
+        if (!(Test-Path -LiteralPath $Path)) {
+            Write-Warning "Could not create the log folder $Path"
+            return
+        }
         Write-Success "Logs directory created"
     }
     else {
@@ -1381,7 +1410,9 @@ function Get-DockerMcpConfigRun {
     $scriptDir = Split-Path $ServerPath -Parent
     $envFile = Join-Path $scriptDir ".env"
     
-    $forwarded = @((Get-ForwardedSettings).GetEnumerator() | ForEach-Object { "-e"; "$($_.Key)=$($_.Value)" })
+    # UNISON_LOG_DIR names a folder on this computer, which the container cannot write to
+    $forwarded = @((Get-ForwardedSettings).GetEnumerator() | Where-Object Key -ne "UNISON_LOG_DIR" |
+        ForEach-Object { "-e"; "$($_.Key)=$($_.Value)" })
 
     return @{
         command = "docker"
@@ -2561,9 +2592,9 @@ function Start-Server {
 function Follow-Logs {
     Write-Step "Following Server Logs"
     
-    $logPath = Join-Path $LOG_DIR $LOG_FILE
+    $logPath = Join-Path (Get-LogDir) $LOG_FILE
     
-    if (!(Test-Path $logPath)) {
+    if (!(Test-Path -LiteralPath $logPath)) {
         Write-Warning "Log file not found: $logPath"
         Write-Info "Starting server to generate logs..."
         Start-Server
@@ -2574,7 +2605,7 @@ function Follow-Logs {
         Write-Info "Following logs at: $logPath"
         Write-Host "Press Ctrl+C to stop following logs"
         Write-Host ""
-        Get-Content $logPath -Wait
+        Get-Content -LiteralPath $logPath -Wait
     }
     catch {
         Write-Error "Failed to follow logs: $_"
@@ -2791,10 +2822,13 @@ function Invoke-PythonWorkflow {
     Invoke-McpClientConfiguration -UseDocker $false -PythonPath $pythonPath -ServerPath $serverPath
     
     Show-SetupInstructions $pythonPath $serverPath
-    Initialize-Logging
+    Initialize-Logging -Path (Get-LogDir)
     
     Write-Host ""
-    Write-Host "Logs will be written to: $(Get-AbsolutePath $LOG_DIR)\$LOG_FILE"
+    $logsFolder = Get-LogDir
+    if ([IO.Path]::IsPathRooted($logsFolder)) {
+        Write-Host "Logs will be written to: $(Join-Path $logsFolder $LOG_FILE)"
+    }
     Write-Host ""
     
     if ($Follow) {

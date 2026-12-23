@@ -219,6 +219,9 @@ With `docker run` (Options 1 and 3 below) nothing is mounted at `/app/.unison` u
 
 Logs rotate automatically: `mcp_server.log` at 20 MB with 5 backups and `mcp_activity.log` at 10 MB with 2 backups. These limits are fixed in the server and are not configurable by environment variable.
 
+The container writes to `/app/logs`. To keep the logs elsewhere on the host, mount another folder there. Do not pass a
+host path as `UNISON_LOG_DIR` with `--env-file`: the container cannot create it, so there would be no log files.
+
 ## Networking
 
 ### Default Configuration

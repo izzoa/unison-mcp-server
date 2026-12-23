@@ -307,6 +307,8 @@ class FakeProviders:
 def fakes(monkeypatch):
     monkeypatch.delenv("DISABLED_TOOLS", raising=False)
     monkeypatch.delenv("UNISON_PREFER_SUBSCRIPTIONS", raising=False)
+    # An earlier test may have removed the key, and only a developer's .env would bring it back
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key-for-tests")
     fake_providers = FakeProviders()
     set_default_registry(fake_providers.registry)
     return fake_providers

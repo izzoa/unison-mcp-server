@@ -48,6 +48,11 @@ os.environ["DEFAULT_MODEL"] = "gemini-3.8-flash"
 # inherited by processes that tests start. test_subscription_auth_store.py checks it.
 os.environ["UNISON_AUTH_DIR"] = tempfile.mkdtemp(prefix="unison-test-auth-")
 atexit.register(shutil.rmtree, os.environ["UNISON_AUTH_DIR"], ignore_errors=True)
+# No test may write to the developer's real logs. Set before anything configures logging, and inherited by servers that
+# tests start. test_observability.py checks it.
+TEST_LOG_DIR = tempfile.mkdtemp(prefix="unison-test-logs-")
+os.environ["UNISON_LOG_DIR"] = TEST_LOG_DIR
+atexit.register(shutil.rmtree, TEST_LOG_DIR, ignore_errors=True)
 # A server that a test starts must not find, and try to settle, the developer's real batches.
 os.environ["BATCH_STORE_PATH"] = os.path.join(os.environ["UNISON_AUTH_DIR"], "batches", "batches.db")
 
@@ -257,6 +262,8 @@ def disable_force_env_override(monkeypatch):
     monkeypatch.setenv("DEFAULT_MODEL", "gemini-3.8-flash")
     monkeypatch.setenv("MAX_CONVERSATION_TURNS", "50")
     monkeypatch.setenv("UNISON_LIVE_MODEL_LIST", "false")
+    # Reading .env again after a test can bring back the developer's log folder
+    monkeypatch.setenv("UNISON_LOG_DIR", TEST_LOG_DIR)
 
     import importlib
     import sys

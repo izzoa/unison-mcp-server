@@ -1,4 +1,4 @@
-"""Tests for utils/observability.py and utils/json_log_formatter.py.
+"""Tests for utils/observability.py, utils/json_log_formatter.py and the choice of the log folder.
 
 Everything runs WITHOUT the OpenTelemetry packages: the default path must be
 no-op, and recording/aggregation logic is exercised through the no-op
@@ -10,15 +10,32 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import subprocess
+import sys
+from contextlib import contextmanager
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+import utils.env as env_config
+from tests.conftest import TEST_LOG_DIR
+from utils import logging_setup
 from utils import observability as obs
 from utils.json_log_formatter import JsonLogFormatter
-from utils.logging_setup import LocalTimeFormatter, RedactingFilter, redact_text
+from utils.logging_setup import (
+    LOG_DIR_ENV,
+    LocalTimeFormatter,
+    RedactingFilter,
+    configure_logging,
+    get_log_dir,
+    redact_text,
+)
 
 SECRET = "sk-abcdefghijklmnop1234567890"  # matches the OpenAI-style pattern
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 # ---------------------------------------------------------------------------
@@ -331,3 +348,162 @@ class TestToolSpan:
 
         with pytest.raises(ValueError):
             list(obs.instrument_stream(P(), failing(), model="m"))
+
+
+# ---------------------------------------------------------------------------
+# Where the log files go (UNISON_LOG_DIR)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def default_log_dir(tmp_path, monkeypatch):
+    """Move the default folder away from the real one, so a wrong fallback shows up and harms nothing."""
+
+    monkeypatch.setattr(logging_setup, "__file__", str(tmp_path / "code" / "utils" / "logging_setup.py"))
+    return tmp_path / "code" / "logs"
+
+
+@contextmanager
+def _restored_logging():
+    """Run configure_logging on empty handler lists, then put the root and activity loggers back.
+
+    A context manager, not a fixture: pytest swaps its own capture handlers between setup and the test itself.
+    """
+
+    loggers = [logging.getLogger(), logging.getLogger("mcp_activity")]
+    saved = [(logger, logger.handlers[:], logger.level, logger.propagate) for logger in loggers]
+    for logger in loggers:
+        logger.handlers = []
+    try:
+        yield loggers
+    finally:
+        for logger, handlers, level, propagate in saved:
+            for handler in logger.handlers:
+                if handler not in handlers:
+                    handler.close()
+            logger.handlers = handlers
+            logger.setLevel(level)
+            logger.propagate = propagate
+
+
+def _log_files(loggers) -> list[Path]:
+    return [Path(h.baseFilename) for logger in loggers for h in logger.handlers if isinstance(h, RotatingFileHandler)]
+
+
+class TestLogDir:
+    @pytest.mark.parametrize("value", [None, "", "   "])
+    def test_absent_or_blank_means_the_folder_next_to_the_code(self, monkeypatch, value):
+        if value is None:
+            monkeypatch.delenv(LOG_DIR_ENV, raising=False)
+        else:
+            monkeypatch.setenv(LOG_DIR_ENV, value)
+
+        assert get_log_dir().resolve() == PROJECT_ROOT / "logs"
+
+    def test_full_path(self, monkeypatch, tmp_path):
+        monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "chosen"))
+
+        assert get_log_dir() == tmp_path / "chosen"
+        assert not (tmp_path / "chosen").exists()  # asking does not create it
+
+    def test_home_folder_sign(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        monkeypatch.setenv(LOG_DIR_ENV, "~/unison-logs")
+
+        assert get_log_dir() == tmp_path / "unison-logs"
+
+    def test_relative_path_is_refused(self, monkeypatch):
+        monkeypatch.setenv(LOG_DIR_ENV, "my-logs")
+
+        with pytest.raises(ValueError, match="UNISON_LOG_DIR must be a full path"):
+            get_log_dir()
+
+    def test_forced_env_file_without_the_setting_does_not_hide_it(self, monkeypatch, tmp_path):
+        env_config.reload_env({"UNISON_MCP_FORCE_ENV_OVERRIDE": "true"})
+        monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path))
+
+        assert env_config.get_env(LOG_DIR_ENV) is None  # what reading through get_env would have seen
+        assert get_log_dir() == tmp_path
+
+    def test_missing_folder_and_parents_are_created(self, monkeypatch, tmp_path, default_log_dir):
+        folder = tmp_path / "not" / "there" / "yet"
+        monkeypatch.setenv(LOG_DIR_ENV, str(folder))
+
+        with _restored_logging() as loggers:
+            configure_logging("INFO")
+            assert sorted(_log_files(loggers)) == [folder / "mcp_activity.log", folder / "mcp_server.log"]
+
+        assert (folder / "mcp_server.log").is_file()
+        assert (folder / "mcp_activity.log").is_file()
+        assert not default_log_dir.exists()
+
+    @pytest.mark.parametrize("case", ["relative path", "below a file"])
+    def test_unusable_folder_warns_and_writes_no_log_file(self, monkeypatch, capsys, tmp_path, default_log_dir, case):
+        monkeypatch.chdir(tmp_path)  # where a relative folder would appear if it were accepted
+        (tmp_path / "a-file").write_text("not a folder")
+        monkeypatch.setenv(LOG_DIR_ENV, "my-logs" if case == "relative path" else str(tmp_path / "a-file" / "logs"))
+
+        with _restored_logging() as loggers:
+            configure_logging("INFO")
+            assert _log_files(loggers) == []
+            logging.getLogger("server").warning("still logging")
+
+        errors = capsys.readouterr().err
+        assert "Warning: Could not set up file logging" in errors
+        assert "still logging" in errors
+        if case == "relative path":
+            assert "UNISON_LOG_DIR must be a full path" in errors
+        assert not default_log_dir.exists()
+        assert not (tmp_path / "my-logs").exists()
+        assert (tmp_path / "a-file").read_text() == "not a folder"
+
+    @pytest.mark.parametrize("document", [".env.example", "docs/configuration.md", "docs/logging.md"])
+    def test_setting_is_documented(self, document):
+        assert LOG_DIR_ENV in (PROJECT_ROOT / document).read_text(encoding="utf-8")
+
+
+def _run_python(code: str, env: dict[str, str] | None = None) -> list[str]:
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=PROJECT_ROOT, env=env
+    )
+    return result.stdout.splitlines()
+
+
+class TestUnitTestsStayOutOfTheRealLogs:
+    def test_importing_the_server_opens_log_files_only_in_the_temporary_folder(self):
+        import server  # noqa: F401  (importing it configures logging)
+
+        handlers = logging.getLogger().handlers + logging.getLogger("mcp_activity").handlers
+        # pytest keeps a handler of its own on os.devnull
+        files = [
+            Path(h.baseFilename)
+            for h in handlers
+            if isinstance(h, logging.FileHandler) and h.baseFilename != os.path.abspath(os.devnull)
+        ]
+
+        assert "mcp_activity.log" in [path.name for path in files]
+        assert {path.parent for path in files} == {Path(TEST_LOG_DIR)}
+        assert (Path(TEST_LOG_DIR) / "mcp_server.log").is_file()
+
+    def test_programs_started_by_tests_get_the_temporary_folder(self):
+        shown = _run_python("from utils.logging_setup import get_log_dir; print(get_log_dir())")
+
+        assert shown == [TEST_LOG_DIR]
+
+
+class TestSimulatorLogReaders:
+    CODE = (
+        "from simulator_tests.log_utils import LogUtils; print(LogUtils.MAIN_LOG_FILE); "
+        "print(LogUtils.ACTIVITY_LOG_FILE)"
+    )
+
+    @pytest.mark.parametrize("chosen", [False, True])
+    def test_paths_follow_the_setting(self, tmp_path, chosen):
+        # Blank counts as absent, and unlike a removed name a developer's .env does not fill it in.
+        env = {**os.environ, LOG_DIR_ENV: str(tmp_path) if chosen else ""}
+        folder = tmp_path if chosen else PROJECT_ROOT / "logs"
+
+        shown = _run_python(self.CODE, env)
+
+        assert [Path(line) for line in shown] == [folder / "mcp_server.log", folder / "mcp_activity.log"]

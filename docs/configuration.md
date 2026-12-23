@@ -228,6 +228,17 @@ DEFAULT_THINKING_MODE_THINKDEEP=high
 # Adaptive Claude models map the mode to an effort level instead of a token budget.
 ```
 
+### Log Folder
+
+```env
+# Folder for mcp_server.log and mcp_activity.log (full path; ~ is your home folder).
+# Default: the logs folder next to the server's code.
+UNISON_LOG_DIR=/full/path/to/logs
+```
+
+The server creates the folder. If it cannot use it, it starts without log files and says why on standard error. See
+[Logging](logging.md).
+
 ### Model Usage Restrictions
 
 Control which models can be used from each provider for cost control, compliance, or standardization:

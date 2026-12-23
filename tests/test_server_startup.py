@@ -71,6 +71,7 @@ class Server:
         (folder / "packages").mkdir(exist_ok=True)
         self.errors = open(folder / "errors.txt", "w+", encoding="utf-8")
         kept = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA")
+        kept += ("UNISON_LOG_DIR", "UNISON_AUTH_DIR", "BATCH_STORE_PATH")  # never the developer's own files
         env = {name: os.environ[name] for name in kept if name in os.environ}
         env |= {"UNISON_AUTH_DIR": str(folder / "auth"), "BATCH_STORE_PATH": str(folder / "batches" / "batches.db")}
         self.process = subprocess.Popen(

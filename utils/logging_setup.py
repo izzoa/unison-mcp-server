@@ -13,6 +13,28 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+import utils.env  # noqa: F401  (loads .env, which may name the log folder)
+
+#: Full path of the folder for the server and activity logs
+LOG_DIR_ENV = "UNISON_LOG_DIR"
+
+
+def get_log_dir() -> Path:
+    """The folder that holds the log files. It is not created here.
+
+    Read from ``os.environ``, not through ``get_env``: with forced ``.env`` values that would hide a folder set in the
+    environment, and servers started by tests would write to the real logs.
+    """
+
+    configured = os.environ.get(LOG_DIR_ENV, "").strip()
+    if not configured:
+        return Path(__file__).parent.parent / "logs"
+    path = Path(configured).expanduser()
+    if not path.is_absolute():
+        raise ValueError(f"{LOG_DIR_ENV} must be a full path, not '{configured}'.")
+    return path
+
+
 # (pattern, replacement) pairs used to scrub credential-shaped substrings from
 # log records before they are written. Defense-in-depth: individual call sites
 # should already avoid logging secrets, but LOG_LEVEL can be DEBUG and reviewed
@@ -122,9 +144,8 @@ def configure_logging(log_level: str = None) -> tuple[logging.Logger, logging.Lo
 
     # Add rotating file handler for local log monitoring
     try:
-        # Create logs directory in project root
-        log_dir = Path(__file__).parent.parent / "logs"
-        log_dir.mkdir(exist_ok=True)
+        log_dir = get_log_dir()
+        log_dir.mkdir(parents=True, exist_ok=True)
 
         # Main server log with size-based rotation (20MB max per file)
         file_handler = RotatingFileHandler(
