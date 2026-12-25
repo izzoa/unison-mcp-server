@@ -35,6 +35,14 @@ The tool returns markdown. For each provider it shows:
 - OpenRouter entries as `(score N, <context> context, thinking, batch, auto-discovered)`, plus what a family alias resolves to under batch
 - Custom/local endpoint models
 
+**Consensus Teams** (only if your [teams file](consensus.md#teams) has a team or a problem):
+- The file's path, then each team with its description
+- Each member with its stance, plus `batch`, `custom instructions` (the text is not printed) and `may use paid usage credits` where they apply
+- A check mark if the member can be used now, or a cross with the reason. Batch support is not checked
+- The problems found in the file
+
+No team is shipped.
+
 **Summary:**
 - Number of configured providers and total available models, followed by usage tips
 

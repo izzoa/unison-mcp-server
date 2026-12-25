@@ -16,6 +16,11 @@ PROMPT_TEMPLATES = {
         "description": "Forward a request to a configured AI CLI (e.g., Gemini)",
         "template": "Use clink with cli_name=<cli> to run this prompt",
     },
+    "clink_attempts": {
+        "name": "clink_attempts",
+        "description": "Run one task on several AI CLIs, each in its own git worktree, and compare the changes",
+        "template": "Use clink_attempts to have two or three CLIs do this task in separate worktrees",
+    },
     "thinkdeep": {
         "name": "thinkdeeper",
         "description": "Step-by-step deep thinking workflow with expert analysis",

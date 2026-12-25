@@ -6,6 +6,7 @@ and schema generation. Replaces the inline TOOLS dictionary in server.py.
 """
 
 import logging
+import shutil
 from collections.abc import Callable
 from typing import Any
 
@@ -68,6 +69,11 @@ def register_tool(name: str) -> Callable[[type[Any]], type[Any]]:
 TOOL_DEFINITIONS: dict[str, tuple[str, str, str]] = {
     "chat": ("tools.chat", "ChatTool", "Interactive development chat and brainstorming"),
     "clink": ("tools.clink", "CLinkTool", "Bridge requests to configured AI CLIs"),
+    "clink_attempts": (
+        "tools.clink_attempts",
+        "CLinkAttemptsTool",
+        "Run one task on several AI CLIs, each in its own git worktree",
+    ),
     "thinkdeep": ("tools.thinkdeep", "ThinkDeepTool", "Step-by-step deep thinking workflow with expert analysis"),
     "planner": ("tools.planner", "PlannerTool", "Interactive sequential planner using workflow architecture"),
     "consensus": (
@@ -129,6 +135,7 @@ class ToolRegistry:
         self._dynamic_skipped: int = 0
         self._frozen: bool = False
         self._validate_disabled_tools()
+        self._disable_without_git()
         self._log_configuration()
 
     # ------------------------------------------------------------------
@@ -434,6 +441,16 @@ class ToolRegistry:
         unknown = self._disabled - set(self._definitions.keys())
         if unknown:
             logger.warning("Unknown tools in DISABLED_TOOLS: %s", sorted(unknown))
+
+    def _disable_without_git(self) -> None:
+        """Leave clink_attempts out when no ``git`` program is found, because every start would fail."""
+        if "clink_attempts" in self._disabled or shutil.which("git"):
+            return
+        self._disabled.add("clink_attempts")
+        logger.warning(
+            "Tool 'clink_attempts' is not listed: no git program was found on PATH. "
+            "Install git and restart the server."
+        )
 
     def _log_configuration(self) -> None:
         """Log the final tool configuration."""

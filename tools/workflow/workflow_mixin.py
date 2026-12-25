@@ -639,6 +639,26 @@ class BaseWorkflowMixin(ABC):
         async with self._get_workflow_lock():
             return await self._execute_workflow_impl(arguments)
 
+    def _restore_workflow_state(self, continuation_id: str) -> None:
+        """Load this tool's latest work history from the conversation, when it has one."""
+        from utils.conversation_memory import get_thread
+
+        thread = get_thread(continuation_id)
+        if thread and thread.turns:
+            # Find the most recent assistant turn from this tool with workflow state
+            for turn in reversed(thread.turns):
+                if turn.role == "assistant" and turn.tool_name == self.get_name() and turn.model_metadata:
+                    state = turn.model_metadata
+                    if isinstance(state, dict) and "work_history" in state:
+                        self.work_history = state.get("work_history", [])
+                        self.initial_request = state.get("initial_request")
+                        # Rebuild consolidated findings from restored history
+                        self._reprocess_consolidated_findings()
+                        logger.debug(
+                            f"[{self.get_name()}] Restored workflow state with {len(self.work_history)} history items"
+                        )
+                        break  # State restored, exit loop
+
     async def _execute_workflow_impl(self, arguments: dict[str, Any]) -> list[TextContent]:
         """
         Main workflow orchestration following debug tool pattern.
@@ -714,23 +734,7 @@ class BaseWorkflowMixin(ABC):
 
             # Restore workflow state on continuation
             if continuation_id:
-                from utils.conversation_memory import get_thread
-
-                thread = get_thread(continuation_id)
-                if thread and thread.turns:
-                    # Find the most recent assistant turn from this tool with workflow state
-                    for turn in reversed(thread.turns):
-                        if turn.role == "assistant" and turn.tool_name == self.get_name() and turn.model_metadata:
-                            state = turn.model_metadata
-                            if isinstance(state, dict) and "work_history" in state:
-                                self.work_history = state.get("work_history", [])
-                                self.initial_request = state.get("initial_request")
-                                # Rebuild consolidated findings from restored history
-                                self._reprocess_consolidated_findings()
-                                logger.debug(
-                                    f"[{self.get_name()}] Restored workflow state with {len(self.work_history)} history items"
-                                )
-                                break  # State restored, exit loop
+                self._restore_workflow_state(continuation_id)
 
             # Adjust total steps if needed
             if request.step_number > request.total_steps:

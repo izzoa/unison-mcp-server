@@ -1231,6 +1231,8 @@ parse_env_variables() {
             "CLAUDE_CLI_MAX_PROCESSES"
             "CLAUDE_CLI_TIMEOUT_SECONDS"
             "UNISON_AUTH_DIR"
+            "CONSENSUS_TEAMS_CONFIG_PATH"
+            "CLINK_ATTEMPTS_DIR"
             "LOG_LEVEL"
             "DEFAULT_THINKING_MODE_THINKDEEP"
             "CONVERSATION_TIMEOUT_HOURS"

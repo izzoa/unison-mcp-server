@@ -15,10 +15,11 @@ from mcp.types import TextContent
 from providers.litellm_adapter import discovered_list, is_available
 from providers.registries.custom import CustomEndpointModelRegistry
 from providers.registries.openrouter import OpenRouterModelRegistry
-from providers.shared.plan_names import PLAN_PREFIXES, prefer_subscriptions
+from providers.shared.plan_names import PLAN_PREFIXES, only_by_name, prefer_subscriptions
 from tools.models import ToolModelCategory, ToolOutput
 from tools.shared.base_models import ToolRequest
 from tools.shared.base_tool import BaseTool
+from utils.consensus_teams import Teams, load_teams
 from utils.env import get_custom_api_url, get_env
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,46 @@ def _plan_section(provider: Any) -> list[str]:
     if not allowed:
         lines.append("*No models are currently allowed by restriction policy.*")
     return [*lines, ""]
+
+
+def _team_section(teams: Teams) -> list[str]:
+    """The consensus teams, with whether each member can be used now. Nothing when the user has none."""
+
+    if not teams.teams and not teams.problems:
+        return []
+
+    from providers.registry import get_default_registry
+
+    registry = get_default_registry()
+    lines = ["## Consensus Teams", f"From {teams.path}. Use one with `consensus` and `team`."]
+
+    for team in teams.teams.values():
+        lines.append("")
+        lines.append(f"**{team.name}**" + (f": {team.description}" if team.description else ""))
+        for member in team.members:
+            model = member["model"]
+            notes = [member.get("stance", "neutral")]
+            if member.get("execution_mode"):
+                notes.append(member["execution_mode"])
+            if "stance_prompt" in member:
+                notes.append("custom instructions")
+            if only_by_name(model):
+                notes.append("may use paid usage credits")
+            try:
+                usable = registry.get_provider_for_model(model) is not None
+                reason = None if usable else registry.explain_unavailable(model)
+            except Exception as error:  # one member must not take the listing down
+                usable, reason = False, str(error)
+            state = "✅" if usable else f"❌ {reason or 'not available with the current keys and restrictions'}"
+            lines.append(f"- `{model}` ({', '.join(notes)}) {state}")
+
+    if teams.problems:
+        lines.append("")
+        lines.append(f"**Problems in {teams.path}:**")
+        lines.extend(f"- {problem}" for problem in teams.problems)
+
+    lines.append("")
+    return lines
 
 
 class ListModelsTool(BaseTool):
@@ -449,6 +490,8 @@ class ListModelsTool(BaseTool):
         plan_providers = [provider for provider in plan_providers if provider is not None]
         for provider in plan_providers:
             output_lines.extend(_plan_section(provider))
+
+        output_lines.extend(_team_section(load_teams()))
 
         # Add summary
         output_lines.append("## Summary")

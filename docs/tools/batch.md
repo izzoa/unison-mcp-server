@@ -148,6 +148,30 @@ How it runs:
 - A failed request, or a wholly failed batch, does not lose its siblings: the other models' results are still returned.
 - The completed response has the same structure as a synchronous consensus run.
 
+## Teams and batch
+
+A [consensus team](consensus.md#teams) can set `execution_mode` on a member. Here two members run as batches and one answers at once:
+
+```json
+{
+  "teams": {
+    "cheap-review": {
+      "description": "Two batched opinions and one immediate one",
+      "models": [
+        {"model": "opus", "stance": "for", "execution_mode": "batch"},
+        {"model": "gemini", "stance": "against", "execution_mode": "batch"},
+        {"model": "flash", "stance": "neutral"}
+      ]
+    }
+  }
+}
+```
+
+- A member without `execution_mode` follows the call.
+- A call cannot switch off a `batch` set in the file. Change the file, or list the models in `models`.
+- If a batch member cannot be batched, the whole call is refused before anything is sent. The error names the team and the file.
+- A batch keeps the members it started with. Editing or deleting the team does not change it, and the answer still names the team.
+
 ## Cancelling
 
 Call the same tool with the handle and `cancel`:

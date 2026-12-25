@@ -193,7 +193,7 @@ healthcheck:
 
 - **Logs**: `./logs:/app/logs` - Application logs
 - **Config**: `unison-mcp-config:/app/conf` - Configuration persistence
-- **Data**: `unison-mcp-data:/app/.unison` - Batch store (`batches.db`) and SQLite conversation storage
+- **Data**: `unison-mcp-data:/app/.unison` - Batch store (`batches.db`), SQLite conversation storage and `clink_attempts` files (`attempts/`)
 - **Time sync**: `/etc/localtime:/etc/localtime:ro` - Host timezone sync
 
 **Note:** The `unison-mcp-config` is a named Docker volume that persists configuration data between container restarts. All data placed in `/app/conf` inside the container is preserved thanks to this persistent volume. This applies to both `docker-compose run` and `docker-compose up` commands.
@@ -214,6 +214,19 @@ With `docker run` (Options 1 and 3 below) nothing is mounted at `/app/.unison` u
 `docker-compose.yml` forwards only the variables listed in its `environment:` section: the API keys, `DEFAULT_MODEL`, `LOG_LEVEL`, the conversation, storage, batch, `CLINK_*` and `CIRCUIT_*` variables, and a few others. Anything else in `.env` (for example `*_ALLOWED_MODELS`) is not passed through unless you add it to that list or add `env_file: .env` to the service. Variables written as a bare name (`- BATCH_RETENTION_DAYS`) are forwarded only when you set them in your shell or in `.env`; when unset, the container leaves them undefined and the code default applies.
 
 `clink` launches the external CLIs (Gemini CLI, Codex, and so on) inside the container, and none of them ship in the image, so `CLINK_*` settings only matter for an image you extend with those CLIs.
+
+### clink_attempts in Docker
+
+[`clink_attempts`](tools/clink_attempts.md) does not work in the image as shipped: **it has no `git` and no CLIs**. The
+tool is not listed until `git` is added (the server log says so), and it needs the CLIs as `clink` does.
+
+- In an image you extend, `docker-compose.yml` sets `CLINK_ATTEMPTS_DIR` to `/app/.unison/attempts` on the
+  `unison-mcp-data` volume, unless you set it yourself. A host path from your `.env` would not exist in the container.
+- With `docker run` you have to set it to a writable folder, because the container's user has no home folder for the
+  default: for example `-e CLINK_ATTEMPTS_DIR=/app/.unison/attempts -v unison-mcp-data:/app/.unison`.
+- The paths in replies, including the `apply` command, are paths inside the container. Worktrees are also registered in
+  the repository's own `.git`, so for a repository mounted from the host, the host's git lists paths it cannot see.
+- `docker compose down -v` removes the volume, and with it the kept worktrees and patches.
 
 ### Log Management
 

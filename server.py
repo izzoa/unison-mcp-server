@@ -217,11 +217,12 @@ async def main():
             )
     finally:
         # Deterministically stop Claude Code requests and cancel background clink
-        # jobs so their process trees are reaped before the loop tears down.
+        # jobs and attempt groups so their process trees are reaped before the loop tears down.
+        from tools.clink_attempts import shutdown_clink_attempts
         from tools.clink_jobs import shutdown_clink_jobs
 
         stop_claude_programs()
-        await shutdown_clink_jobs()
+        await asyncio.gather(shutdown_clink_jobs(), shutdown_clink_attempts())
 
 
 def _resolve_pathological_cwd(cwd: Path | None = None) -> Path | None:

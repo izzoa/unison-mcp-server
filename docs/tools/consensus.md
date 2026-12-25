@@ -68,6 +68,82 @@ Get a consensus from gemini supporting the idea for implementing X, grok opposin
 - **Image support**: Analyze architectural diagrams, UI mockups, or design documents
 - **Conversation continuation**: Build on previous consensus analysis with additional rounds
 
+## Teams
+
+A team is a saved list of models with their stances. Write it once, then ask for it by name: "Get consensus from my review team on this design." The call then carries `team: "review"` instead of `models`.
+
+No team is shipped. Unison has no default team and never picks one.
+
+### The file
+
+Create `~/.unison/consensus_teams.json`, or name another file with `CONSENSUS_TEAMS_CONFIG_PATH` (a full path; `~` is your home folder). Only one of the two files is read. Unison never creates or changes it.
+
+```json
+{
+  "teams": {
+    "review": {
+      "description": "Second opinions on a code change",
+      "models": [
+        {"model": "pro", "stance": "for"},
+        {"model": "flash", "stance": "against", "stance_prompt": "Look for ways this can fail"},
+        {"model": "chatgpt/gpt-6-luna", "stance": "neutral"}
+      ]
+    },
+    "plans": {
+      "description": "Models on my own ChatGPT and Claude plans",
+      "models": [
+        {"model": "chatgpt/gpt-6-luna"},
+        {"model": "claude-cli/opus", "stance": "for"},
+        {"model": "claude-cli/fable", "stance": "against"}
+      ]
+    }
+  }
+}
+```
+
+- A team name is 1 to 40 letters, digits, hyphens or underscores, and starts with a letter or digit. Letter case is ignored.
+- A team has `models` and, if you like, a `description`.
+- `models` has at least two members. A member has `model`, and optionally `stance` (`for`, `against` or `neutral`), `stance_prompt` and `execution_mode` (only `batch`).
+- The same model may appear twice with different stances. The same model and stance may not.
+- Unknown fields are errors. So is a stance other than the three above, although a call that lists `models` would run it as neutral.
+- Keys that start with `_` are ignored, so you can use them for notes.
+- A file over 1024 KiB is not read, and a file that has `teams` twice gives no team.
+
+### Using a team
+
+- Give `team` or `models`, not both.
+- Members are consulted in the file's order, like the same entries in `models`: same restrictions, limits, plans, batch rules and billing.
+- A team name is used only in `team`. A team called `pro` does not change what the model `pro` means.
+- `team` counts on the first step only. It is ignored with a `batch_handle`.
+- A continued conversation uses the `team` or `models` of the new call. If the call names neither, it uses the first call's choice. A team is then read from the file again.
+
+### Plan and Fable members
+
+`chatgpt/...` and `claude-cli/...` members use your own [plans](../subscriptions.md). Read the [Claude plan warning](../subscriptions.md#read-this-before-you-turn-it-on) first. A plan member never moves to another provider.
+
+`claude-cli/fable` runs only when named. Writing it in a team counts as naming it. It may use paid usage credits, and `listmodels` says so.
+
+### Restart once, after your first team
+
+The `team` field appears in the tool's input only when the file has a team or a problem. Your client reads that input when a session starts. So restart the client session once after you create your first team. Later changes apply to the next call without a restart.
+
+### What you see
+
+- [`listmodels`](listmodels.md) shows each team, its members and whether each member can be used now.
+- The answer has a `team` object with `name`, `members` and `not_answered` (both as `model:stance`). A batch that is still `running` reports `name` and `members`; a cancelled one adds `not_answered`, the members with no answer at the time of the cancel.
+- A member that cannot be used gets an error entry and the others still run. A batch member that cannot be batched stops the whole call instead (see the [batch guide](batch.md#teams-and-batch)).
+- A broken team is refused with the reason and the file name, before any model is contacted. Other teams and calls with `models` still work. Problems are listed by `listmodels` and written to the server log. The error for an unknown team quotes at most 10 of them and names at most 50 usable teams, and says how many it left out.
+
+### Docker
+
+The container cannot see the file in your home folder. Put the file on the data volume (`unison-mcp-data`, mounted at `/app/.unison`) and set:
+
+```env
+CONSENSUS_TEAMS_CONFIG_PATH=/app/.unison/consensus_teams.json
+```
+
+`docker-compose.yml` passes this setting on. With `docker run`, also mount the volume. Plan members do not work in Docker.
+
 ## Tool Parameters
 
 - `step`: The proposal or question every model will see, written as "Evaluate..." (required). Sent verbatim, plus `relevant_files`, to every model and echoed back as `agent_analysis.initial_analysis`
@@ -75,7 +151,8 @@ Get a consensus from gemini supporting the idea for implementing X, grok opposin
 - `total_steps`: Send 1 (required). The whole consultation is one step; the server treats step 1 as `total_steps` 1 whatever you send
 - `next_step_required`: Send false (required). The server ignores it on step 1, which always finishes the consensus
 - `findings`: Your own analysis, kept for your synthesis (required). Never sent to the models; echoed back as `agent_analysis.findings`
-- `models`: List of model configurations with optional stance, custom instructions and, per entry, `execution_mode` (required on step 1)
+- `models`: List of model configurations with optional stance, custom instructions and, per entry, `execution_mode` (step 1 requires `models` or `team`)
+- `team`: The name of a [saved team](#teams), instead of `models`. Published only when your teams file has a team or a problem
 - `relevant_files`: Context files for informed analysis (absolute paths)
 - `images`: Visual references like diagrams or mockups (absolute paths)
 - `continuation_id`: Continue previous consensus discussions in the same thread. A new round is a new `step_number` 1 call; the models never see earlier rounds or each other's answers, and every round consults and bills all models again
@@ -104,7 +181,7 @@ Every consensus response (the step-1 verdicts, the later-step replies and a batc
 
 `metadata` always has the same shape: `tool_name`, `workflow_type` (`multi_model_consensus`), `models_consulted` (the `model:stance` list from the request), `consensus_complete` (true) and `total_models`. There is no in-progress shape: the consultation is one step, so `consultation_step`, `total_consultation_steps` and `models_to_consult` are never returned.
 
-Later steps are accepted only for compatibility and consult no model. A `step_number` of 2 or more with `next_step_required` true answers `status: "ready_for_synthesis"` and says no further models will be consulted; with `next_step_required` false it answers `status: "consensus_workflow_complete"`; `consensus_workflow_status` carries the same value in both cases. Neither consults a model. `accumulated_responses` and the `metadata` roster come from the server process that ran step 1: that process repeats the verdicts it holds, while a process that did not run step 1 returns no `accumulated_responses` and reports an empty `models_consulted` and `total_models` 0. To run another round, send a new step 1 call. A call carrying only a `batch_handle` rebuilds the step-1 response from the stored record.
+Later steps are accepted only for compatibility and consult no model. A `step_number` of 2 or more with `next_step_required` true answers `status: "ready_for_synthesis"` and says no further models will be consulted; with `next_step_required` false it answers `status: "consensus_workflow_complete"`; `consensus_workflow_status` carries the same value in both cases. Neither consults a model. `accumulated_responses` and the `metadata` roster come from the server process that ran step 1: given the `continuation_id`, that process repeats that conversation's verdicts (without one, those of the latest step 1), and it remembers the last 100 conversations. A process that did not run step 1 returns no `accumulated_responses` and reports an empty `models_consulted` and `total_models` 0. To run another round, send a new step 1 call. A call carrying only a `batch_handle` rebuilds the step-1 response from the stored record.
 
 ## MCP annotations
 

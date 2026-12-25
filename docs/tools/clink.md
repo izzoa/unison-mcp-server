@@ -417,6 +417,7 @@ Ensure the relevant CLI is installed and configured:
 
 ## Related Guides
 
+- [clink_attempts](clink_attempts.md) - Give one task to two or three CLIs, each in its own git worktree, and compare
 - [Chat Tool](chat.md) - Direct model conversations
 - [Planner Tool](planner.md) - Unison's native planning workflows
 - [CodeReview Tool](codereview.md) - Structured code reviews

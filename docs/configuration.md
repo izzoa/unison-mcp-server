@@ -312,6 +312,31 @@ DIAL_MODELS_CONFIG_PATH=/path/to/dial_models.json
 CUSTOM_MODELS_CONFIG_PATH=/path/to/custom_models.json
 ```
 
+**Consensus Teams File:**
+```env
+# Named groups of models for the consensus tool. Full path; ~ is your home folder.
+# Default: ~/.unison/consensus_teams.json
+CONSENSUS_TEAMS_CONFIG_PATH=/full/path/to/consensus_teams.json
+```
+
+No team is shipped, and Unison never writes this file. The file named here replaces the default one; the two are not
+merged. An empty value counts as not set. A relative path, or a path to a file that does not exist, is reported as a
+problem. See [Teams](tools/consensus.md#teams) for the file format and Docker.
+
+#### clink attempts folder
+
+```env
+# Where clink_attempts keeps its worktrees, records and patches. A full path; ~ is your home folder.
+# Default: ~/.unison/attempts (/app/.unison/attempts under Docker Compose)
+CLINK_ATTEMPTS_DIR=/full/path/to/attempts
+```
+
+An empty value counts as not set. A relative path, a system, temporary or otherwise broad directory, or a folder inside
+the repository being worked on is refused, and on macOS and Linux so is a folder that belongs to another user or is open
+to others (`chmod 700` fixes that). Earlier groups are looked up in the folder configured now. See
+[clink_attempts](tools/clink_attempts.md) and, for containers,
+[Docker](docker-deployment.md#clink_attempts-in-docker).
+
 **Anthropic Gateway Override:**
 ```env
 # Route the native Anthropic provider through a gateway/proxy instead of

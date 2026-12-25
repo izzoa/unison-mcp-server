@@ -23,7 +23,17 @@ from clink.constants import CLINK_DEPTH_ENV_VAR, CLINK_MAX_DEPTH_ENV_VAR, DEFAUL
 from clink.models import ResolvedCLIClient, ResolvedCLIRole
 from clink.workdir import Derivation, WorkingDirError, derive_working_dir, roots_from_uris
 from config import TEMPERATURE_BALANCED
-from tools.clink_jobs import ClinkJob, get_clink_job_manager
+from tools.clink_jobs import (
+    CANCEL_WAIT_SECONDS,
+    DEFAULT_WAIT_SECONDS,
+    MAX_WAIT_SECONDS,
+    PROGRESS_INTERVAL_SECONDS,
+    ClinkJob,
+    get_clink_job_manager,
+    report_progress,
+    wait_budget,
+    wait_with_progress,
+)
 from tools.models import ToolModelCategory, ToolOutput
 from tools.shared.base_models import COMMON_FIELD_DESCRIPTIONS
 from tools.shared.batch_support import execution_mode_rejection
@@ -107,6 +117,24 @@ def _check_recursion_guard() -> None:
             f"raise {CLINK_MAX_DEPTH_ENV_VAR} in your environment if the "
             f"depth is intentional."
         )
+
+
+def model_rejection(client: ResolvedCLIClient, model: str | None) -> str | None:
+    """Why ``model`` must not be passed to this CLI, or ``None``."""
+    if not model:
+        return None
+    if model.startswith("-"):
+        # A model value beginning with "-" can be interpreted as a CLI flag by the spawned CLI (or collide with an
+        # adjacent flag during read-only flag stripping), corrupting the command. Real model identifiers never start
+        # with "-".
+        return f"Invalid model '{model}': model identifiers cannot start with '-'."
+    if client.supported_models and model not in client.supported_models:
+        allowed = ", ".join(client.supported_models)
+        return (
+            f"Model '{model}' is not in the supported_models allowlist for CLI "
+            f"'{client.name}'. Allowed values: {allowed}."
+        )
+    return None
 
 
 # clink-specific wording: the shared "images" text promises visual context, which only some CLIs deliver.
@@ -236,11 +264,35 @@ class CLinkTool(SimpleTool):
         # sending progress against that completed request would violate the
         # spec, so job runners disable the heartbeat per instance.
         self._progress_heartbeat_enabled = True
+        # Switches for a private run (one attempt of clink_attempts), see configure_private_run.
+        self._offer_continuation = True
+        self._private_prompt_section: str | None = None
         super().__init__()
 
     def disable_progress_heartbeat(self) -> None:
         """Suppress MCP progress notifications for this instance (job mode)."""
         self._progress_heartbeat_enabled = False
+
+    def configure_private_run(self, prompt_section: str) -> None:
+        """Make this instance run one CLI on behalf of another tool.
+
+        No progress (the originating request may be over), no conversation thread (it would remember a directory that
+        may be removed), and ``prompt_section`` in the prompt whatever a passed ``prompt.txt`` says.
+        """
+        self.disable_progress_heartbeat()
+        self._offer_continuation = False
+        self._private_prompt_section = prompt_section
+
+    async def run_private(self, arguments: dict[str, Any]) -> list[TextContent]:
+        """The blocking run of a privately configured instance."""
+        return await self._execute_blocking(arguments)
+
+    async def choose_directory(
+        self, working_dir: str | None, passed_files: list[str], mcp_roots: Any = None
+    ) -> Derivation:
+        """clink's choice of directory for a new run, without any CLI's manifest."""
+        request = CLinkRequest(working_dir=working_dir)
+        return await self._derive_working_dir(request, None, passed_files, None, mcp_roots=mcp_roots)
 
     def _resolve_client(self, cli_name: str | None) -> ResolvedCLIClient:
         """Resolve the effective CLI client for a request.
@@ -429,14 +481,10 @@ class CLinkTool(SimpleTool):
         return {}
 
     #: Bounds for how long a single clink call may wait before returning a
-    #: still-running job payload. Kept under every known MCP host tool
-    #: deadline (Claude Desktop's local-agent mode cancels around a minute).
-    _DEFAULT_JOB_WAIT_SECONDS = 45.0
-    _MAX_JOB_WAIT_SECONDS = 50.0
-    # How long a cancel reply waits for the CLI to actually stop. Must cover the
-    # longest interrupt grace period any agent declares (opencode: 5 s) plus
-    # margin, or a cancel of a slow-to-exit CLI would report "running".
-    _CANCEL_WAIT_SECONDS = 7.0
+    #: still-running job payload (see tools/clink_jobs.py).
+    _DEFAULT_JOB_WAIT_SECONDS = DEFAULT_WAIT_SECONDS
+    _MAX_JOB_WAIT_SECONDS = MAX_WAIT_SECONDS
+    _CANCEL_WAIT_SECONDS = CANCEL_WAIT_SECONDS
 
     async def execute(self, arguments: dict[str, Any]) -> list[TextContent]:
         """Dispatcher: start a run (bounded wait) or continue/cancel a job.
@@ -492,37 +540,17 @@ class CLinkTool(SimpleTool):
         return self._job_response(job)
 
     def _wait_budget(self, arguments: dict[str, Any]) -> float:
-        raw = arguments.get("wait_seconds")
-        if raw is None:
-            return self._DEFAULT_JOB_WAIT_SECONDS
-        try:
-            return max(0.0, min(float(raw), self._MAX_JOB_WAIT_SECONDS))
-        except (TypeError, ValueError):
-            return self._DEFAULT_JOB_WAIT_SECONDS
+        return wait_budget(arguments.get("wait_seconds"), self._DEFAULT_JOB_WAIT_SECONDS, self._MAX_JOB_WAIT_SECONDS)
 
     async def _wait_for_job(self, job: ClinkJob, budget_seconds: float) -> None:
-        """Wait on the job's done-event, emitting progress heartbeats.
-
-        Waiting is independent of the job task: cancelling this request never
-        cancels the job. Heartbeats come from THIS foreground request (whose
-        progress token is live), not from the background runner.
-        """
-        deadline = time.monotonic() + budget_seconds
-        sequence = 0
-        while not job.done_event.is_set():
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return
-            interval = min(self._PROGRESS_HEARTBEAT_INTERVAL_SECONDS, remaining)
-            try:
-                await asyncio.wait_for(job.done_event.wait(), timeout=interval)
-                return
-            except asyncio.TimeoutError:
-                sequence += 1
-                await self._emit_progress(
-                    float(sequence),
-                    f"clink: {job.cli_name} still running ({int(job.elapsed_seconds())}s elapsed)",
-                )
+        """Wait on the job's done-event, emitting progress heartbeats."""
+        await wait_with_progress(
+            job.done_event,
+            budget_seconds,
+            interval_seconds=self._PROGRESS_HEARTBEAT_INTERVAL_SECONDS,
+            message=lambda: f"clink: {job.cli_name} still running ({int(job.elapsed_seconds())}s elapsed)",
+            emit=self._emit_progress,
+        )
 
     def _job_response(self, job: ClinkJob) -> list[TextContent]:
         if job.state == "completed" and job.result_json:
@@ -592,19 +620,9 @@ class CLinkTool(SimpleTool):
             self._raise_tool_error(str(exc))
 
         requested_model = (request.model or "").strip() or None
-        if requested_model and requested_model.startswith("-"):
-            # A model value beginning with "-" can be interpreted as a CLI flag by
-            # the spawned CLI (or collide with an adjacent flag during read-only
-            # flag stripping), corrupting the command. Real model identifiers never
-            # start with "-".
-            self._raise_tool_error(f"Invalid model '{requested_model}': model identifiers cannot start with '-'.")
-        if requested_model and client_config.supported_models:
-            if requested_model not in client_config.supported_models:
-                allowed = ", ".join(client_config.supported_models)
-                self._raise_tool_error(
-                    f"Model '{requested_model}' is not in the supported_models allowlist for CLI "
-                    f"'{client_config.name}'. Allowed values: {allowed}."
-                )
+        rejection = model_rejection(client_config, requested_model)
+        if rejection:
+            self._raise_tool_error(rejection)
 
         absolute_file_paths = self.get_request_files(request)
         continuation_id = self.get_request_continuation_id(request)
@@ -763,7 +781,7 @@ class CLinkTool(SimpleTool):
             except Exception:
                 logger.debug("Failed to record assistant turn for continuation %s", continuation_id, exc_info=True)
 
-        continuation_offer = self._create_continuation_offer(request, model_info)
+        continuation_offer = self._create_continuation_offer(request, model_info) if self._offer_continuation else None
         self._store_working_dir(continuation_id, continuation_offer, derivation)
         if continuation_offer:
             tool_output = self._create_continuation_offer_response(
@@ -833,6 +851,9 @@ class CLinkTool(SimpleTool):
                     "or output redirection. "
                     "Only read files and provide analysis. Any file modification is a violation."
                 )
+
+            if self._private_prompt_section:
+                sections.append(self._private_prompt_section)
 
             sections.append(guidance)
             sections.append("=== USER REQUEST ===\n" + user_content)
@@ -973,7 +994,7 @@ class CLinkTool(SimpleTool):
 
     #: Seconds between MCP progress heartbeats while a CLI runs. Class-level so
     #: tests can shrink it.
-    _PROGRESS_HEARTBEAT_INTERVAL_SECONDS = 10.0
+    _PROGRESS_HEARTBEAT_INTERVAL_SECONDS = PROGRESS_INTERVAL_SECONDS
 
     async def _progress_heartbeat(self, cli_name: str) -> None:
         """Emit MCP progress notifications while the spawned CLI runs.
@@ -998,17 +1019,7 @@ class CLinkTool(SimpleTool):
         """Send one MCP progress notification; a failure never breaks the call."""
         if not self._progress_heartbeat_enabled:
             return
-        ctx = get_current_request_context()
-        session = getattr(ctx, "session", None)
-        report = getattr(session, "report_progress", None)
-        if report is None:
-            return
-        try:
-            await report(progress, None, message)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.debug("clink progress heartbeat failed", exc_info=True)
+        await report_progress(get_current_request_context(), progress, message)
 
     def _snapshot_budget_seconds(self) -> float:
         """Wall-clock budget per read-only verification snapshot."""
@@ -1055,7 +1066,7 @@ class CLinkTool(SimpleTool):
     async def _derive_working_dir(
         self,
         request: CLinkRequest,
-        client: ResolvedCLIClient,
+        client: ResolvedCLIClient | None,
         passed_files: list[str],
         continuation_id: str | None,
         mcp_roots: Any = None,
@@ -1096,7 +1107,7 @@ class CLinkTool(SimpleTool):
             file_paths=passed_files,
             continuation_dir=continuation_dir,
             continuation_source=continuation_source,
-            manifest_dir=client.working_dir,
+            manifest_dir=client.working_dir if client else None,
             env_default=(get_env("CLINK_DEFAULT_WORKING_DIR") or "").strip() or None,
             server_cwd=server_cwd,
             server_cwd_substituted=cwd_substitution() is not None,

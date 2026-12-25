@@ -60,6 +60,8 @@ def _sanitize_for_log(value: Any, max_len: int = 128) -> str:
 
 # How long clink waits for the host to answer a roots/list server request before treating roots as unavailable.
 ROOTS_REQUEST_TIMEOUT_SECONDS = 3.0
+# The tools that run a CLI in a directory derived with the help of the host's roots.
+_ROOTS_TOOLS = ("clink", "clink_attempts")
 # The key of the roots entry in an input-request exchange, and the opaque state that marks a retry of that exchange.
 ROOTS_INPUT_KEY = "roots"
 ROOTS_REQUEST_STATE = "roots1"
@@ -153,8 +155,9 @@ async def _resolve_clink_roots(ctx: Any, params: Any) -> InputRequiredResult | d
 
 
 def _wants_roots(arguments: dict[str, Any]) -> bool:
-    """Whether a clink call needs roots: a start without an explicit ``working_dir`` (a job poll never does)."""
-    if str(arguments.get("job_id") or "").strip():
+    """Whether a clink or clink_attempts call needs roots: a start without an explicit ``working_dir`` (a job poll,
+    ``list`` and ``discard`` never do)."""
+    if str(arguments.get("job_id") or "").strip() or arguments.get("list") or arguments.get("discard") is not None:
         return False
     return not str(arguments.get("working_dir") or "").strip()
 
@@ -599,7 +602,7 @@ def build_handlers(tool_registry):
                 except jsonschema.ValidationError as e:
                     return _error_result(f"Input validation error: {e.message}")
 
-            if name == "clink":
+            if name in _ROOTS_TOOLS:
                 # Private arguments come from the handler, never from a caller.
                 arguments = {k: v for k, v in arguments.items() if k not in ("_mcp_roots", "_passed_file_paths")}
                 if tool_registry.is_available(name) and _wants_roots(arguments):
@@ -869,8 +872,12 @@ async def reconstruct_thread_context(
             "[CONVERSATION_DEBUG] Merging initial context with %d parameters",
             len(context.initial_context),
         )
+        skipped = ["temperature", "thinking_mode", "model", "working_dir"]
+        # consensus names its models with 'models' or 'team': the call's choice replaces the stored one
+        if arguments.get("models") or arguments.get("team") is not None:
+            skipped += ["models", "team"]
         for key, value in context.initial_context.items():
-            if key not in enhanced_arguments and key not in ["temperature", "thinking_mode", "model", "working_dir"]:
+            if key not in enhanced_arguments and key not in skipped:
                 enhanced_arguments[key] = value
                 logger.debug("[CONVERSATION_DEBUG] Merged initial context param: %s", key)
 

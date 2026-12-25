@@ -27,6 +27,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -42,6 +43,67 @@ RESULT_TTL_SECONDS = 1800.0
 MAX_CONCURRENT_JOBS = 3
 
 _TERMINAL_STATES = frozenset({"completed", "failed", "cancelled"})
+
+# Bounds of one tool call's wait for a background run, shared by clink and clink_attempts. The maximum stays under every
+# known MCP host tool deadline (Claude Desktop's local-agent mode cancels around a minute).
+DEFAULT_WAIT_SECONDS = 45.0
+MAX_WAIT_SECONDS = 50.0
+# How long a cancel reply waits for the CLI to actually stop. Must cover the longest interrupt grace period any agent
+# declares (opencode: 5 s) plus margin, or a cancel of a slow-to-exit CLI would report "running".
+CANCEL_WAIT_SECONDS = 7.0
+#: Seconds between MCP progress notifications while a call waits.
+PROGRESS_INTERVAL_SECONDS = 10.0
+
+
+def wait_budget(raw: Any, default: float, maximum: float) -> float:
+    """How long a call may wait, from its ``wait_seconds`` argument."""
+    if raw is None:
+        return default
+    try:
+        return max(0.0, min(float(raw), maximum))
+    except (TypeError, ValueError):
+        return default
+
+
+async def report_progress(context: Any, progress: float, message: str) -> None:
+    """Send one MCP progress notification; a failure never breaks the call."""
+    session = getattr(context, "session", None)
+    report = getattr(session, "report_progress", None)
+    if report is None:
+        return
+    try:
+        await report(progress, None, message)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.debug("clink progress heartbeat failed", exc_info=True)
+
+
+async def wait_with_progress(
+    done: asyncio.Event,
+    budget_seconds: float,
+    *,
+    interval_seconds: float,
+    message: Callable[[], str],
+    emit: Callable[[float, str], Awaitable[None]],
+) -> None:
+    """Wait up to the budget for ``done``, emitting progress heartbeats.
+
+    Cancelling the waiting request never touches the work behind ``done``. The heartbeats come from the waiting
+    request, whose progress token is live, not from the background runner.
+    """
+    deadline = time.monotonic() + budget_seconds
+    sequence = 0
+    while not done.is_set():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        try:
+            await asyncio.wait_for(done.wait(), timeout=min(interval_seconds, remaining))
+            return
+        except asyncio.TimeoutError:
+            sequence += 1
+            await emit(float(sequence), message())
 
 
 @dataclass
@@ -73,17 +135,41 @@ class ClinkJob:
         return end - self.created_at
 
 
+#: What a job does: it returns the result JSON, or raises ``ToolExecutionError`` with the error JSON.
+JobRunner = Callable[[ClinkJob, dict[str, Any]], Awaitable[str]]
+
+
+async def _run_clink(job: ClinkJob, arguments: dict[str, Any]) -> str:
+    """One clink run on a private tool instance."""
+    from tools.clink import CLinkTool
+
+    tool = CLinkTool()
+    tool.disable_progress_heartbeat()
+    result = await tool._execute_blocking(arguments)
+    return result[0].text if result else "{}"
+
+
 class ClinkJobManager:
     """In-process registry of background clink jobs."""
 
-    def __init__(self) -> None:
+    def __init__(self, runner: JobRunner | None = None, limit: int | None = None) -> None:
         self._jobs: dict[str, ClinkJob] = {}
+        self._runner: JobRunner = runner or _run_clink
+        self._limit = limit
 
-    def start(self, arguments: dict[str, Any], idempotency_key: str | None = None) -> ClinkJob:
-        """Spawn a background clink run and register its job record.
+    @property
+    def limit(self) -> int:
+        return MAX_CONCURRENT_JOBS if self._limit is None else self._limit
+
+    def start(
+        self, arguments: dict[str, Any], idempotency_key: str | None = None, job_id: str | None = None
+    ) -> ClinkJob:
+        """Spawn a background run and register its job record.
 
         ``arguments`` must already be stripped of job-control keys; they are
-        handed to a private ``CLinkTool``'s blocking execution path.
+        handed to the runner (by default a private ``CLinkTool``'s blocking
+        execution path). ``job_id`` is chosen by callers whose work has an
+        identity of its own.
         """
         self.collect_garbage()
 
@@ -93,13 +179,13 @@ class ClinkJobManager:
                     logger.info("clink: idempotency key matched running job %s", job.job_id)
                     return job
 
-        running = sum(1 for job in self._jobs.values() if not job.terminal)
-        if running >= MAX_CONCURRENT_JOBS:
+        running = self.running_count()
+        if running >= self.limit:
             raise ToolExecutionError(
                 ToolOutput(
                     status="error",
                     content=(
-                        f"Too many concurrent clink jobs ({running} running, limit {MAX_CONCURRENT_JOBS}). "
+                        f"Too many concurrent clink jobs ({running} running, limit {self.limit}). "
                         "Continue (job_id) or cancel existing jobs before starting new ones."
                     ),
                     content_type="text",
@@ -107,7 +193,7 @@ class ClinkJobManager:
             )
 
         job = ClinkJob(
-            job_id=uuid.uuid4().hex,
+            job_id=job_id or uuid.uuid4().hex,
             cli_name=str(arguments.get("cli_name") or "auto"),
             idempotency_key=idempotency_key,
         )
@@ -116,13 +202,8 @@ class ClinkJobManager:
         return job
 
     async def _run(self, job: ClinkJob, arguments: dict[str, Any]) -> None:
-        from tools.clink import CLinkTool
-
-        tool = CLinkTool()
-        tool.disable_progress_heartbeat()
         try:
-            result = await tool._execute_blocking(arguments)
-            job.result_json = result[0].text if result else "{}"
+            job.result_json = await self._runner(job, arguments)
             job.state = "completed"
         except ToolExecutionError as exc:
             job.error_json = exc.payload
@@ -158,8 +239,11 @@ class ClinkJobManager:
             job.task.cancel()
         return job
 
+    def running_jobs(self) -> list[ClinkJob]:
+        return [job for job in self._jobs.values() if not job.terminal]
+
     def running_count(self) -> int:
-        return sum(1 for job in self._jobs.values() if not job.terminal)
+        return len(self.running_jobs())
 
     def collect_garbage(self) -> None:
         """Drop terminal jobs whose retention window has passed."""

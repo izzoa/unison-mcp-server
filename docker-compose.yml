@@ -61,6 +61,9 @@ services:
       - OPENROUTER_BATCH_LIVE_CATALOG
       - OPENROUTER_BATCH_CATALOG_TTL_SECONDS
 
+      # Consensus teams file. To use one here, put it on the data volume and name it, e.g. /app/.unison/consensus_teams.json
+      - CONSENSUS_TEAMS_CONFIG_PATH
+
       # clink (spawns CLIs installed inside the container; none ship in the image)
       - CLINK_TIMEOUT_SECONDS
       - CLINK_EXECUTION_MODE
@@ -69,6 +72,8 @@ services:
       - CLINK_WORKING_DIR_FALLBACK
       - CLINK_MCP_ROOTS
       - CLINK_OPENCODE_MODE
+      # clink_attempts worktrees, records and patches, on the data volume (the image has no git: see the Docker docs)
+      - CLINK_ATTEMPTS_DIR=${CLINK_ATTEMPTS_DIR:-/app/.unison/attempts}
 
       # Circuit breaker
       - CIRCUIT_FAILURE_THRESHOLD

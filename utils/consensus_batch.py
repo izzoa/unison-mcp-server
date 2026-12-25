@@ -127,11 +127,14 @@ def _entry_key(entry: Mapping[str, Any]) -> tuple[str, str]:
 # ----------------------------------------------------------------------
 
 
-def persisted_roster(models: Sequence[Mapping[str, Any]], modes: Sequence[str | None]) -> list[dict[str, Any]]:
+def persisted_roster(
+    models: Sequence[Mapping[str, Any]], modes: Sequence[str | None], team: str | None = None
+) -> list[dict[str, Any]]:
     """The model-and-stance list as persisted: each entry's model, stance and effective execution mode.
 
     ``modes`` is the effective mode per entry (its own ``execution_mode``, else the request's). A
-    ``stance_prompt`` is kept because it changes what the model was asked; nothing else is.
+    ``stance_prompt`` is kept because it changes what the model was asked. A run started from a team
+    records its name on each entry, so that a resumed run names it without reading the teams file.
     """
 
     roster: list[dict[str, Any]] = []
@@ -145,6 +148,8 @@ def persisted_roster(models: Sequence[Mapping[str, Any]], modes: Sequence[str | 
         mode = modes[position] if position < len(modes) else None
         if mode == EXECUTION_BATCH:
             item["execution_mode"] = EXECUTION_BATCH
+        if team:
+            item["team"] = team
         roster.append(item)
     return roster
 

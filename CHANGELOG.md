@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`clink_attempts`: give one task to two or three CLIs at once and compare what they did.** Each CLI works in its own
+  git worktree of your repository, so they do not overwrite each other or, by accident, your checkout; a worktree is not
+  a sandbox. The reply gives each attempt's summary, changed files, diff excerpt, patch and an apply command. Unison never
+  applies, merges or commits a result, and does not rank them. Ignored files, likely secrets that are not committed and
+  installed dependencies are not copied, and you are asked before uncommitted work is used or left out. Each attempt is a
+  paid CLI session; a server runs one group at a time, and results survive a restart. Worktrees with changes are removed
+  only when you ask. The tool is on by default (`DISABLED_TOOLS` removes it), is not listed without `git` (the Docker
+  image has none), and keeps its files in `~/.unison/attempts`, or `CLINK_ATTEMPTS_DIR`. Guide:
+  [docs/tools/clink_attempts.md](docs/tools/clink_attempts.md).
+- **Consensus teams: save a group of models once and ask for it by name.** Write the team, its members and their stances
+  in `~/.unison/consensus_teams.json` (or the file named by `CONSENSUS_TEAMS_CONFIG_PATH`), then call `consensus` with
+  `team` instead of `models`. Members run and are billed as if you had listed them, and the answer names the team and
+  any member that gave no answer. `listmodels` shows each team, which members can be used now, and mistakes in the file.
+  No team is shipped, and without the file nothing changes. Restart the client session once after creating your first
+  team. Guide: [docs/tools/consensus.md](docs/tools/consensus.md#teams).
 - **`UNISON_LOG_DIR` sets the folder for the server and activity logs.** Without it nothing changes. The follow option of
   both setup scripts and the simulator tests read the same folder, and setup passes the setting from your shell on to MCP
   clients. Unit tests now log to a temporary folder instead of your real logs.
@@ -120,6 +135,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Overlapping `consensus` calls stay apart.** A call made while another was waiting could change that call's echoed
+  proposal, the prompt sent to a member that had not started yet, and the history saved to its conversation. A later step
+  with a `continuation_id` now repeats that conversation's verdicts, not those of the latest call.
+- **Two `consensus` calls at once no longer list each other's models.** `metadata.models_consulted` could name the models of a
+  call that started while the first one was still waiting for its answers.
 - `debug` with relevant files reaches its model again. It returned an error instead of the expert analysis.
 - A conversation continued without a `model` keeps its model. Workflow tools record the model that answered and the
   one selected on earlier steps, so they no longer drop to the default model, which another account may pay for. This

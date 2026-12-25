@@ -48,6 +48,10 @@ os.environ["DEFAULT_MODEL"] = "gemini-3.8-flash"
 # inherited by processes that tests start. test_subscription_auth_store.py checks it.
 os.environ["UNISON_AUTH_DIR"] = tempfile.mkdtemp(prefix="unison-test-auth-")
 atexit.register(shutil.rmtree, os.environ["UNISON_AUTH_DIR"], ignore_errors=True)
+# No test may create worktrees in, or clean up, the developer's real ~/.unison/attempts. Inherited by processes that
+# tests start. test_clink_worktrees.py checks it.
+os.environ["CLINK_ATTEMPTS_DIR"] = tempfile.mkdtemp(prefix="unison-test-attempts-")
+atexit.register(shutil.rmtree, os.environ["CLINK_ATTEMPTS_DIR"], ignore_errors=True)
 # No test may write to the developer's real logs. Set before anything configures logging, and inherited by servers that
 # tests start. test_observability.py checks it.
 TEST_LOG_DIR = tempfile.mkdtemp(prefix="unison-test-logs-")
@@ -55,6 +59,11 @@ os.environ["UNISON_LOG_DIR"] = TEST_LOG_DIR
 atexit.register(shutil.rmtree, TEST_LOG_DIR, ignore_errors=True)
 # A server that a test starts must not find, and try to settle, the developer's real batches.
 os.environ["BATCH_STORE_PATH"] = os.path.join(os.environ["UNISON_AUTH_DIR"], "batches", "batches.db")
+
+# The developer's own consensus teams must not reach a test
+os.environ["CONSENSUS_TEAMS_CONFIG_PATH"] = os.path.join(os.environ["UNISON_AUTH_DIR"], "consensus_teams.json")
+with open(os.environ["CONSENSUS_TEAMS_CONFIG_PATH"], "w", encoding="utf-8") as _teams_file:
+    _teams_file.write('{"teams": {}}')
 
 # Force reload of config module to pick up the env var
 import config  # noqa: E402
@@ -299,6 +308,18 @@ def _private_auth_dir(tmp_path_factory, monkeypatch):
     folder = tmp_path_factory.mktemp("auth") / "auth"
     monkeypatch.setenv(store.AUTH_DIR_ENV, str(folder))
     monkeypatch.setattr(store, "_home_auth_dir", lambda: folder)
+    return folder
+
+
+@pytest.fixture(autouse=True)
+def _private_attempts_dir(tmp_path_factory, monkeypatch):
+    """Each test gets its own attempts folder, and the default one stays out of reach when a test unsets it."""
+
+    from clink import worktrees
+
+    folder = tmp_path_factory.mktemp("attempts") / "attempts"
+    monkeypatch.setenv(worktrees.ATTEMPTS_DIR_ENV, str(folder))
+    monkeypatch.setattr(worktrees, "_home_attempts_dir", lambda: folder)
     return folder
 
 

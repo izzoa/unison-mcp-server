@@ -23,7 +23,7 @@ import logging
 import threading
 import time
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from pydantic import Field, model_validator
 
@@ -38,6 +38,7 @@ from providers.registry import get_default_registry
 from providers.shared.batch import BatchRequest
 from providers.shared.plan_names import prefer_subscriptions, reserved_provider
 from systemprompts import CONSENSUS_PROMPT
+from tools.models import ToolOutput
 from tools.shared.base_models import ConsolidatedFindings, WorkflowRequest
 from tools.shared.batch_support import (
     EXECUTION_MODE_BATCH,
@@ -46,9 +47,11 @@ from tools.shared.batch_support import (
     admitted_resolution,
     batch_schema_properties,
     execution_mode_schema_property,
+    is_batch_control_call,
     normalize_execution_mode,
     require_inputs_unless_resuming,
 )
+from tools.shared.exceptions import ToolExecutionError
 from utils.batch_coordinator import ChildPlan
 from utils.batch_execution import DEFAULT_WAIT_POLICY, BatchExecutor, BatchRunResult, BatchRunStatus, ChildResult
 from utils.batch_store import BatchStore, BatchStoreError
@@ -68,6 +71,7 @@ from utils.consensus_batch import (
     responses_for_child,
     unanswered_indexes,
 )
+from utils.consensus_teams import Teams, load_teams
 from utils.conversation_memory import MAX_CONVERSATION_TURNS, add_turn, create_thread, get_thread
 from utils.model_resolution import answer_metadata, trim_model_identifier
 
@@ -119,6 +123,31 @@ CONSENSUS_WORKFLOW_FIELD_DESCRIPTIONS = {
 }
 
 
+def stored_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
+    """What a conversation keeps of its first call: a team by its name, so that a later round reads it again."""
+
+    kept = {k: v for k, v in arguments.items() if k != "_context"}
+    if kept.get("team") is not None:
+        kept.pop("models", None)
+    return kept
+
+
+def team_report(name: str, roster: list[dict[str, Any]], responses: list[dict] | None = None) -> dict[str, Any]:
+    """The ``team`` object of an answer: its name, its members and, once answers exist, who gave none."""
+
+    def key(entry: dict[str, Any]) -> tuple[str, str]:
+        return trim_model_identifier(str(entry.get("model", ""))), str(entry.get("stance") or "neutral")
+
+    def label(entry: dict[str, Any]) -> str:
+        return f"{entry.get('model', '')}:{entry.get('stance') or 'neutral'}"
+
+    report: dict[str, Any] = {"name": name, "members": [label(entry) for entry in roster]}
+    if responses is not None:
+        answered = {key(response) for response in responses if response.get("status") == "success"}
+        report["not_answered"] = [label(entry) for entry in roster if key(entry) not in answered]
+    return report
+
+
 class ConsensusRequest(BatchControlFields, WorkflowRequest):
     """Request model for consensus workflow steps.
 
@@ -145,6 +174,8 @@ class ConsensusRequest(BatchControlFields, WorkflowRequest):
         default_factory=list,
         description=CONSENSUS_WORKFLOW_FIELD_DESCRIPTIONS["relevant_files"],
     )
+
+    team: str | None = Field(None, description="A saved team of models, instead of 'models'.")
 
     # Optional images for visual debugging
     images: list[str] | None = Field(default=None, description=CONSENSUS_WORKFLOW_FIELD_DESCRIPTIONS["images"])
@@ -181,7 +212,9 @@ class ConsensusRequest(BatchControlFields, WorkflowRequest):
 
         if self.step_number == 1:
             if not self.models:
-                raise ValueError("Step 1 requires 'models' field to specify which models to consult")
+                teams = load_teams()
+                alternative = " (or 'team')" if teams.teams or teams.problems else ""
+                raise ValueError(f"Step 1 requires 'models' field{alternative} to specify which models to consult")
 
             # Check for unique model + stance combinations
             seen_combinations = set()
@@ -212,6 +245,67 @@ class ConsensusTool(BatchResumableToolMixin, WorkflowTool):
     files) and returns every verdict at once; the calling agent then synthesizes them into a
     unified recommendation. The tool itself does not synthesize.
     """
+
+    # -- teams (a shorthand for the models list) ---------------------------------------------
+
+    async def execute(self, arguments: dict[str, Any]) -> list[Any]:
+        """Put a team's members in place of ``models`` before anything looks at the list."""
+
+        team = arguments.get("team")
+        if team is not None and not is_batch_control_call(arguments) and arguments.get("step_number") in (1, "1"):
+            arguments = self._expand_team(arguments, team)
+        return await super().execute(arguments)
+
+    def _expand_team(self, arguments: dict[str, Any], name: Any) -> dict[str, Any]:
+        if arguments.get("models"):
+            self._raise_team_error(
+                "Give 'team' or 'models', not both: a team is a shorthand for a list of models.", "team_and_models"
+            )
+        teams = load_teams()
+        if not isinstance(name, str):
+            self._raise_team_error("'team' must be the name of a team.", "unknown_team")
+        team = teams.find(name)
+        if team is None:
+            self._raise_team_error(teams.explain_missing(name), "unknown_team")
+        return {**arguments, "team": team.name, "models": team.models()}
+
+    def _raise_team_error(self, message: str, code: str) -> NoReturn:
+        output = ToolOutput(
+            status="error",
+            content=message,
+            content_type="text",
+            metadata={"tool_name": self.get_name(), "team_error": code},
+            continuation_offer=None,
+        )
+        raise ToolExecutionError(output.model_dump_json())
+
+    def admit_batch_request(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """As for every batch call, but say so when the batch setting that was refused is in the teams file."""
+
+        try:
+            return super().admit_batch_request(arguments)
+        except ToolExecutionError as exc:
+            name = arguments.get("team")
+            # Only a first step has the team's members in 'models'
+            if name is None or arguments.get("step_number") not in (1, "1"):
+                raise
+            roster = arguments.get("models") or []
+            if not any(entry.get("execution_mode") == EXECUTION_MODE_BATCH for entry in roster):
+                raise
+            if arguments.get("execution_mode") is not None:
+                # The call asks for batch too: the file is to blame only if its members are refused without that
+                try:
+                    super().admit_batch_request({**arguments, "execution_mode": None})
+                except ToolExecutionError:
+                    pass
+                else:
+                    raise exc from None
+            payload = json.loads(str(exc))
+            payload["content"] += (
+                f" Note: execution_mode 'batch' is set on a member of team '{name}' in {load_teams().path}, so "
+                "leaving it out of the call changes nothing. Change the file, or list the members in 'models'."
+            )
+            raise ToolExecutionError(json.dumps(payload, ensure_ascii=False)) from exc
 
     # -- batch selection (execution_mode on the request and on each models[] entry) ----------
 
@@ -262,6 +356,35 @@ class ConsensusTool(BatchResumableToolMixin, WorkflowTool):
         self.models_to_consult: list[dict] = []
         self.accumulated_responses: list[dict] = []
         self._current_arguments: dict[str, Any] = {}
+        # The server keeps one instance for all calls, so what a later step repeats is kept per conversation:
+        # its proposal, models and verdicts
+        self._step_one_runs: dict[str, tuple[str, list[dict], list[dict]]] = {}
+
+    # Oldest conversations are forgotten first; a later step of a forgotten one repeats nothing
+    _REMEMBERED_RUNS = 100
+
+    def _remember_step_one(
+        self, continuation_id: str | None, proposal: str, models: list[dict], responses: list[dict]
+    ) -> None:
+        """Make this run the instance's latest, and the one its conversation's later steps repeat."""
+
+        self.store_initial_issue(proposal)
+        self.models_to_consult, self.accumulated_responses = models, responses
+        if continuation_id:
+            self._step_one_runs.pop(continuation_id, None)
+            self._step_one_runs[continuation_id] = (proposal, models, responses)
+            while len(self._step_one_runs) > self._REMEMBERED_RUNS:
+                del self._step_one_runs[next(iter(self._step_one_runs))]
+
+    def _recall_conversation(self, continuation_id: str) -> None:
+        """Replace whatever another call left on the instance with this conversation's own state."""
+
+        proposal, models, responses = self._step_one_runs.get(continuation_id, (None, [], []))
+        self.original_proposal = self.initial_prompt = proposal
+        self.models_to_consult, self.accumulated_responses = models, responses
+        # The base workflow restores these from the conversation
+        self.work_history, self.initial_request = [], None
+        self.consolidated_findings = ConsolidatedFindings()
 
     # -- batch execution (execution_mode="batch", on the request or on individual models[] entries) ----------
     #
@@ -331,9 +454,8 @@ class ConsensusTool(BatchResumableToolMixin, WorkflowTool):
 
         continuation_id = request.continuation_id
         if not continuation_id:
-            clean_args = {k: v for k, v in arguments.items() if k != "_context"}
-            continuation_id = create_thread(self.get_name(), clean_args)
-        payload = build_payload(proposal, request.findings, persisted_roster(roster, modes), [])
+            continuation_id = create_thread(self.get_name(), stored_arguments(arguments))
+        payload = build_payload(proposal, request.findings, persisted_roster(roster, modes, request.team), [])
 
         budget = DEFAULT_WAIT_POLICY.budget(request.wait_seconds)
         run = await self.run_batch_submission(
@@ -353,10 +475,10 @@ class ConsensusTool(BatchResumableToolMixin, WorkflowTool):
             handle,
         )
         self._record_batch_turn(continuation_id, request)
+        self._remember_step_one(continuation_id, proposal, [], [])
         executor = self.get_batch_executor()
 
         if synchronous:
-            self.store_initial_issue(proposal)
             task = self._start_synchronous_entries(executor, handle, [roster[i] for i in synchronous], request)
             # Wait for the synchronous models within the caller's wait budget, never longer, so the handle
             # reaches the caller before a host deadline. Neither the timeout nor a cancellation of this call
@@ -621,6 +743,10 @@ class ConsensusTool(BatchResumableToolMixin, WorkflowTool):
                 "pending_models": [label(i) for i in sorted(outstanding)],
             }
         }
+        if state.models and state.models[0].get("team"):
+            # A cancelled run gets no further verdicts, so it says who gave none
+            answers = state.accumulated_responses if result.status is BatchRunStatus.CANCELLED else None
+            extras["team"] = team_report(state.models[0]["team"], state.models, answers)
         if result.status is BatchRunStatus.CANCELLED and state.accumulated_responses:
             # A cancelled run still holds verdicts that were paid for (synchronous consultations, and batches
             # that finished before the cancel): hand them over rather than leaving them stranded in the record.
@@ -807,6 +933,12 @@ of the evidence, even when it strongly points in one direction.""",
             **batch_schema_properties(),
         }
 
+        # Only users who have a teams file pay for the field. A broken file gets it too: without it, a call
+        # with 'team' would be refused as an unknown property instead of with the reason.
+        teams = load_teams()
+        if teams.teams or teams.problems:
+            consensus_field_overrides["team"] = {"type": "string", "description": self._team_field_description(teams)}
+
         # Provide guidance on available models similar to single-model tools
         model_description = (
             "When the user names a model, you MUST use that exact value or report the "
@@ -875,6 +1007,20 @@ of the evidence, even when it strongly points in one direction.""",
             excluded_common_fields=excluded_common_fields,
             require_model=requires_model,
         )
+
+    @staticmethod
+    def _team_field_description(teams: Teams) -> str:
+        text = (
+            "A saved team of models, instead of 'models' (give one, not both). Use it only when the user asks "
+            "for a team."
+        )
+        names = teams.names()
+        if names:
+            text += f" Teams: {', '.join(names[:10])}"
+            text += f"; {len(names) - 10} more in `listmodels`." if len(names) > 10 else ". Members: `listmodels`."
+        if teams.problems:
+            text += " The teams file has a problem; `listmodels` shows it."
+        return text
 
     def get_required_actions(
         self, step_number: int, confidence: str, findings: str, total_steps: int, request=None
@@ -978,62 +1124,60 @@ of the evidence, even when it strongly points in one direction.""",
     async def execute_workflow(self, arguments: dict[str, Any]) -> list:
         """Consult all models concurrently on step 1; later steps run the generic workflow without model calls."""
 
-        # Store arguments
-        self._current_arguments = arguments
-
         # Validate request
         request = self.get_workflow_request_model()(**arguments)
 
+        # Steps 2+: accepted for compatibility, no model calls
+        if request.step_number != 1:
+            async with self._get_workflow_lock():
+                if request.continuation_id:
+                    self._recall_conversation(request.continuation_id)
+                return await self._execute_workflow_impl(arguments)
+
         # Resolve existing continuation_id or create a new one on first step
         continuation_id = request.continuation_id
+        continued = bool(continuation_id)
+        if not continued:
+            continuation_id = create_thread(self.get_name(), stored_arguments(arguments))
+            request.continuation_id = continuation_id
+            arguments["continuation_id"] = continuation_id
+        roster = request.models or []
 
-        if request.step_number == 1:
-            if not continuation_id:
-                clean_args = {k: v for k, v in arguments.items() if k != "_context"}
-                continuation_id = create_thread(self.get_name(), clean_args)
-                request.continuation_id = continuation_id
-                arguments["continuation_id"] = continuation_id
-                self.work_history = []
-                self.consolidated_findings = ConsolidatedFindings()
+        # Dispatch all model consultations concurrently on step 1
+        responses = await self._consult_models_concurrently(roster, request)
 
-            # Store the original proposal from step 1 - this is what all models should see
-            self.store_initial_issue(request.step)
-            self.initial_request = request.step
-            self.models_to_consult = request.models or []
+        # All API calls complete on step 1; total_steps=1 for the dispatch step
+        request.total_steps = 1
 
-            # Dispatch all model consultations concurrently on step 1
-            self.accumulated_responses = await self._consult_models_concurrently(self.models_to_consult, request)
+        # Other calls used this shared instance during the wait. Nothing below waits, so what is set here stays
+        # this call's until it returns.
+        self.work_history, self.consolidated_findings = [], ConsolidatedFindings()
+        if continued:
+            self._restore_workflow_state(continuation_id)
+        self.initial_request = request.step
+        self._remember_step_one(continuation_id, request.step, roster, responses)
 
-            # All API calls complete on step 1; total_steps=1 for the dispatch step
-            request.total_steps = 1
+        step_data = self.prepare_step_data(request)
+        self.work_history.append(step_data)
+        self._update_consolidated_findings(step_data)
 
-        # Step 1: concurrent dispatch complete — return all responses at once
-        if request.step_number == 1:
-            step_data = self.prepare_step_data(request)
-            self.work_history.append(step_data)
-            self._update_consolidated_findings(step_data)
+        response_data = self._step_one_response_data(
+            step=request.step,
+            findings=request.findings,
+            proposal=request.step,
+            responses=responses,
+        )
 
-            response_data = self._step_one_response_data(
-                step=request.step,
-                findings=request.findings,
-                proposal=self.original_proposal if self.original_proposal else self.initial_prompt,
-                responses=self.accumulated_responses,
-            )
+        # Add continuation information and workflow customization
+        response_data = self.customize_workflow_response(response_data, request)
+        self._add_workflow_metadata(response_data, arguments)
 
-            # Add continuation information and workflow customization
-            response_data = self.customize_workflow_response(response_data, request)
-            self._add_workflow_metadata(response_data, arguments)
+        self.store_conversation_turn(continuation_id, response_data, request)
+        continuation_offer = self._build_continuation_offer(continuation_id)
+        if continuation_offer:
+            response_data["continuation_offer"] = continuation_offer
 
-            if continuation_id:
-                self.store_conversation_turn(continuation_id, response_data, request)
-                continuation_offer = self._build_continuation_offer(continuation_id)
-                if continuation_offer:
-                    response_data["continuation_offer"] = continuation_offer
-
-            return [TextContent(type="text", text=json.dumps(response_data, indent=2, ensure_ascii=False))]
-
-        # Steps 2+: accepted for compatibility, no model calls
-        return await super().execute_workflow(arguments)
+        return [TextContent(type="text", text=json.dumps(response_data, indent=2, ensure_ascii=False))]
 
     @staticmethod
     def _step_one_response_data(
@@ -1207,9 +1351,9 @@ of the evidence, even when it strongly points in one direction.""",
             # Prepare the prompt with any relevant files
             # Use continuation_id=None for blinded consensus - each model should only see
             # original prompt + files, not conversation history or other model responses
-            # CRITICAL: the prompt is the original step-1 proposal (never `findings`, the agent's own notes,
+            # CRITICAL: the prompt is this call's step-1 proposal (never `findings`, the agent's own notes,
             # or another model's answer); consulted models are blinded to each other.
-            prompt = self.original_proposal if self.original_proposal else self.initial_prompt
+            prompt = request.step
             if request.relevant_files:
                 file_content, _ = self._prepare_file_content_for_prompt(
                     request.relevant_files,
@@ -1383,6 +1527,19 @@ of the evidence, even when it strongly points in one direction.""",
         # fallback only covers a hand-built response that carries no status at all.
         fallback = "consensus_workflow_complete" if request.step_number == 1 else "ready_for_synthesis"
         response_data["consensus_workflow_status"] = response_data.get("status", fallback)
+
+        # A synchronous run has the team on its request; a finished batch has it on each persisted member
+        if request.step_number == 1:
+            roster = self.models_to_consult if models is None else models
+            name = getattr(request, "team", None) if models is None else (roster[0].get("team") if roster else None)
+            if name:
+                report = team_report(name, roster, accumulated or [])
+                response_data["team"] = report
+                if report["not_answered"]:
+                    response_data["next_steps"] = response_data.get("next_steps", "") + (
+                        f"\n\nTell the user that these members of team '{name}' gave no answer: "
+                        f"{', '.join(report['not_answered'])}."
+                    )
 
         # Customize metadata for consensus workflow
         self._customize_consensus_metadata(response_data, models=models)
